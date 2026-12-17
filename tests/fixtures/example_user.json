@@ -1,0 +1,29 @@
+{
+  "_about": "The fictional example user from docs/design.md (Conventions). Search and push tests seed a tmp database from this file; refs are local names, ids are assigned on load.",
+  "episodes": [
+    {"ref": "bsc", "kind": "education", "title": "BSc Biology, Example University", "valid_from": "2025-09-01", "expected_end": "2028-06-30", "keywords": "bachelor, Uddannelse"},
+    {"ref": "genetics", "kind": "education", "parent": "bsc", "title": "Genetics course", "valid_from": "2026-09-01", "keywords": "Genetik, heredity"},
+    {"ref": "job", "kind": "work", "title": "Part-time job, lab assistant", "valid_from": "2026-02-01"},
+    {"ref": "plot", "kind": "project", "title": "plot-app", "path": "/home/example/plot-app", "valid_from": "2026-10-01", "keywords": "ggplot, charts"}
+  ],
+  "facts": [
+    {"ref": "semester", "text": "3rd semester", "category": "situation", "key": "education.semester", "episode": "bsc", "valid_from": "2026-09-01", "keywords": "term, semester"},
+    {"ref": "zone", "text": "timezone Europe/Berlin", "category": "identity", "key": "identity.timezone"},
+    {"ref": "bullets", "text": "bullet lists over prose", "category": "preference", "keywords": "format, punktopstilling"},
+    {"ref": "example_first", "text": "example first, then theory", "category": "learning", "key": "learning.order"},
+    {"ref": "diagrams", "text": "learns well from diagrams", "category": "learning", "keywords": "visual, figures"},
+    {"ref": "stats_detail", "text": "detailed explanations in statistics", "category": "learning", "keywords": "stats, hypothesis testing, Statistik"},
+    {"ref": "r", "text": "uses R in RStudio", "category": "tooling", "keywords": "rlang, IDE"},
+    {"ref": "git", "text": "uses git for coursework", "category": "tooling", "keywords": "version control"},
+    {"ref": "goal", "text": "aims for a lab research career", "category": "goal", "keywords": "laboratory, scientist, forskning"},
+    {"ref": "job_hours", "text": "part-time job about 10h/week, Mon and Wed", "category": "constraint", "episode": "job", "keywords": "work hours, arbejde"},
+    {"ref": "chess", "text": "plays chess in a club", "category": "interest", "keywords": "skak, board games"},
+    {"ref": "internship", "text": "internship from 2027-08", "category": "situation", "valid_from": "2027-08-01", "keywords": "praktik, placement"}
+  ],
+  "people": [
+    {"ref": "kim", "name": "Kim", "role": "lecturer", "episode": "genetics"}
+  ],
+  "sessions": [
+    {"ref": "s_plot", "cwd": "/home/example/plot-app", "summary": "added CSV export to plot-app; ggplot facets"}
+  ]
+}

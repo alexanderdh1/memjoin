@@ -1,0 +1,82 @@
+{
+  "_about": "eval-0 retrieval seed (docs/plans/eval-0.md): the fictional example user from docs/design.md, loaded through the write API by memjoin.evaluation.seed. Names are local; questions refer to them, never to ids.",
+  "domains": [
+    {"name": "stats", "domain": "statistics", "keywords": "Statistik, hypothesis testing"},
+    {"name": "rlang", "domain": "R", "keywords": "rlang, tidyverse"},
+    {"name": "tools", "domain": "developer tools", "keywords": "git, version control"},
+    {"name": "db", "domain": "databases", "keywords": "SQL, tables"}
+  ],
+  "episodes": [
+    {"name": "bsc", "kind": "education", "title": "BSc Biology, Example University", "valid_from": "2025-09-01", "expected_end": "2028-06-30", "keywords": "bachelor, Uddannelse"},
+    {"name": "genetics", "kind": "education", "parent": "bsc", "title": "Genetics course", "valid_from": "2026-09-01", "keywords": "Genetik, heredity"},
+    {"name": "lab_job", "kind": "work", "title": "Part-time job, lab assistant", "valid_from": "2026-02-01", "keywords": "laboratory work, arbejde"},
+    {"name": "bakery_job", "kind": "work", "title": "Weekend job at a bakery", "valid_from": "2025-03-01", "ended": "2026-01-31", "keywords": "bager"},
+    {"name": "plot", "kind": "project", "title": "plot-app", "path": "/home/example/plot-app", "valid_from": "2026-10-01", "keywords": "ggplot, charts"},
+    {"name": "herbarium", "kind": "project", "title": "herbarium scanner", "path": "/home/example/herbarium", "valid_from": "2026-08-15", "keywords": "plant scans, OCR"},
+    {"name": "clinic", "kind": "other", "title": "Physiotherapy for a knee injury", "valid_from": "2026-10-01", "sensitive": true}
+  ],
+  "facts": [
+    {"name": "semester", "text": "2nd semester", "category": "situation", "key": "education.semester", "episode": "bsc", "valid_from": "2026-02-01", "keywords": "term", "corrected_to": {"text": "3rd semester", "reason": "new term started"}},
+    {"name": "zone", "text": "timezone Europe/Berlin", "category": "identity", "key": "identity.timezone"},
+    {"name": "bullets", "text": "bullet lists over prose", "category": "preference", "keywords": "format, punktopstilling"},
+    {"name": "example_first", "text": "example first, then theory", "category": "learning", "key": "learning.order"},
+    {"name": "diagrams", "text": "learns well from diagrams", "category": "learning", "keywords": "visual, figures, diagrammer"},
+    {"name": "stats_detail", "text": "detailed explanations in statistics", "category": "learning", "domain": "stats", "keywords": "Statistik"},
+    {"name": "rstudio", "text": "uses R in RStudio", "category": "tooling", "keywords": "IDE"},
+    {"name": "git", "text": "uses git for coursework", "category": "tooling", "keywords": "version control, versionsstyring"},
+    {"name": "goal", "text": "aims for a lab research career", "category": "goal", "keywords": "scientist, forskning"},
+    {"name": "job_hours", "text": "lab job about 10 hours a week", "category": "constraint", "episode": "lab_job", "keywords": "work hours"},
+    {"name": "chess", "text": "plays chess in a club", "category": "interest", "keywords": "skak, board games"},
+    {"name": "internship", "text": "internship at a marine station from 2027-08", "category": "situation", "valid_from": "2027-08-01", "keywords": "praktik, placement"},
+    {"name": "ggplot_facets", "text": "plot-app uses ggplot facets for the species charts", "category": "tooling", "episode": "plot", "keywords": "facet_wrap"},
+    {"name": "csv_export", "text": "plot-app exports CSV with semicolons for Excel", "category": "other", "episode": "plot", "keywords": "spreadsheet"},
+    {"name": "tesseract", "text": "herbarium scanner reads labels with Tesseract OCR", "category": "tooling", "episode": "herbarium"},
+    {"name": "early_shift", "text": "bakery shift started at 5 in the morning", "category": "constraint", "episode": "bakery_job"},
+    {"name": "knee", "text": "knee exercises twice a day", "category": "other", "episode": "clinic"},
+    {"name": "python_hunch", "text": "may prefer Python over R for scripts", "category": "preference", "source": "observed"}
+  ],
+  "people": [
+    {"name": "kim", "person": "Kim", "role": "lecturer", "episode": "genetics"},
+    {"name": "sam", "person": "Sam", "role": "lab supervisor", "episode": "lab_job"}
+  ],
+  "concepts": [
+    {"name": "ttest", "concept": "t-test", "domain": "stats", "aliases": ["Student's t-test"], "keywords": "welch", "evidence": [
+      {"kind": "shown", "level": "understands", "note": "explained when a paired t-test fits"},
+      {"kind": "shown", "level": "can_apply", "note": "ran a Welch t-test on leaf sizes"}
+    ]},
+    {"name": "pvalue", "concept": "p-value", "domain": "stats", "evidence": [
+      {"kind": "misconception", "note": "read a p-value as the chance the null is true"}
+    ]},
+    {"name": "ggplot2", "concept": "ggplot2 facets", "domain": "rlang", "evidence": [
+      {"kind": "shown", "level": "can_apply", "note": "built facet_wrap charts for plot-app", "independence": "hinted"}
+    ]},
+    {"name": "mixed", "concept": "mixed models", "domain": "stats", "evidence": [
+      {"kind": "shown", "level": "heard_of", "note": "read the chapter, not applied yet", "independence": "hinted"}
+    ]},
+    {"name": "anova", "concept": "ANOVA", "domain": "stats", "evidence": [
+      {"kind": "shown", "level": "understands", "note": "explained when an ANOVA fits more than two groups"}
+    ]},
+    {"name": "regex", "concept": "regular expressions in R", "domain": "rlang", "aliases": ["regex"], "evidence": [
+      {"kind": "shown", "level": "can_apply", "note": "cleaned species names with a pattern"}
+    ]},
+    {"name": "branches", "concept": "git branches", "domain": "tools", "evidence": [
+      {"kind": "said", "level": "heard_of", "note": "said branches still confuse them"}
+    ]},
+    {"name": "ocrprep", "concept": "image thresholding before OCR", "domain": "tools", "evidence": [
+      {"kind": "shown", "level": "can_explain", "note": "explained thresholding to a classmate"}
+    ]},
+    {"name": "scaling", "concept": "data normalization", "domain": "stats", "aliases": ["feature scaling"], "evidence": [
+      {"kind": "shown", "level": "understands", "note": "scaled leaf measurements before a PCA"}
+    ]},
+    {"name": "normal_forms", "concept": "database normalization", "domain": "db", "aliases": ["normal forms"], "evidence": [
+      {"kind": "said", "level": "heard_of", "note": "said normal forms were only mentioned in a lecture"}
+    ]}
+  ],
+  "tasks": [
+    {"name": "csv_task", "title": "CSV export for plot-app", "kind": "feature", "minutes": 45, "status": "done"},
+    {"name": "ocr_task", "title": "Tesseract label cleanup", "kind": "bugfix", "minutes": 30, "status": "done"},
+    {"name": "read_task", "title": "Mixed models chapter", "kind": "reading", "minutes": 40, "status": "done"},
+    {"name": "facet_task", "title": "Facet labels in the species chart", "kind": "feature", "minutes": 20, "status": "active", "pace": "claude"},
+    {"name": "report_task", "title": "Lab report draft", "kind": "writing", "minutes": 60, "status": "active", "pace": "user"}
+  ]
+}

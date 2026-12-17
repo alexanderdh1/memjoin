@@ -1,0 +1,13 @@
+{
+  "name": "memjoin",
+  "owner": {
+    "name": "memjoin"
+  },
+  "plugins": [
+    {
+      "name": "memjoin",
+      "source": "./plugin",
+      "description": "Long-term memory for Claude Code. Needs the memjoin commands on PATH (uv tool install)."
+    }
+  ]
+}

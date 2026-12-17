@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "memjoin": {
+      "command": "memjoin-mcp"
+    }
+  }
+}

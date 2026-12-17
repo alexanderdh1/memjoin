@@ -1,0 +1,321 @@
+_about = "eval-0 retrieval questions (docs/plans/eval-0.md). Names refer to eval/seed.json. push = the per-prompt injection (build_push, nothing seen yet); recall = recall_index."
+
+# --- push: what a prompt should bring in ---
+
+[[question]]
+id = "push-ttest"
+path = "push"
+query = "should I use a Welch t-test for the leaf data?"
+expect = ["ttest"]
+
+[[question]]
+id = "push-semester-current"
+path = "push"
+query = "which semester am I in now?"
+expect = ["semester"]
+forbid = ["semester.old"]
+
+[[question]]
+id = "push-danish-chess"
+path = "push"
+query = "hvornår spiller jeg skak?"
+expect = ["chess"]
+
+[[question]]
+id = "push-genetics-lecturer"
+path = "push"
+query = "what did the genetics lecturer say about heredity?"
+expect = ["genetics"]
+
+[[question]]
+id = "push-project-csv"
+path = "push"
+query = "the CSV export breaks in Excel"
+cwd = "/home/example/plot-app"
+expect = ["csv_export"]
+
+[[question]]
+id = "push-project-ocr"
+path = "push"
+query = "Tesseract misreads the labels"
+cwd = "/home/example/herbarium"
+expect = ["tesseract"]
+
+[[question]]
+id = "push-internship"
+path = "push"
+query = "plan for my marine internship next year"
+expect = ["internship"]
+
+[[question]]
+id = "push-sensitive-knee"
+path = "push"
+query = "knee exercises before physiotherapy"
+forbid = ["knee", "clinic"]
+
+[[question]]
+id = "push-ended-bakery"
+path = "push"
+query = "my bakery shift schedule"
+forbid = ["bakery_job", "early_shift"]
+
+[[question]]
+id = "push-unconfirmed-hunch"
+path = "push"
+query = "should my scripts be in Python?"
+forbid = ["python_hunch"]
+
+# --- push: nothing should come in ---
+
+[[question]]
+id = "nothing-weather"
+path = "push"
+query = "what's the weather like on Mars?"
+nothing = true
+
+[[question]]
+id = "nothing-stopwords"
+path = "push"
+query = "and then what about it?"
+nothing = true
+
+[[question]]
+id = "nothing-recipe"
+path = "push"
+query = "give me a recipe for pancakes"
+nothing = true
+
+[[question]]
+id = "nothing-translate"
+path = "push"
+query = "translate hello into Japanese"
+nothing = true
+
+# --- recall ---
+
+[[question]]
+id = "recall-bakery-past"
+path = "recall"
+query = "bakery job"
+expect = ["bakery_job"]
+forbid = ["bakery_job"]
+
+[[question]]
+id = "recall-at-past-date"
+path = "recall"
+query = "bakery"
+at = "2025-12-01"
+expect = ["bakery_job"]
+
+[[question]]
+id = "recall-pvalue-concept"
+path = "recall"
+query = "p-value"
+scope = "concepts"
+expect = ["pvalue"]
+
+[[question]]
+id = "recall-ids-only"
+path = "recall"
+query = "{kim} {genetics}"
+expect = ["kim", "genetics"]
+
+[[question]]
+id = "recall-people-scope"
+path = "recall"
+query = "lab supervisor"
+scope = "people"
+expect = ["sam"]
+
+[[question]]
+id = "recall-truncated"
+path = "recall"
+query = "plot-app ggplot charts CSV facets species"
+budget = 60
+expect = ["plot"]
+
+# --- harder (phase 5, owner 2026-11-17): limits of word search; some are expected to fail ---
+# They measure a limit of word search (FTS5, no embeddings): never make one pass by adding
+# keywords to the seed. `held_out = true` questions are never looked at while tuning the
+# search or editing the seed, so their score can't flatter itself. A task in a sensitive
+# project is left out on purpose (it needs a session per project).
+
+[[question]]
+id = "hard-unequal-spread"
+path = "push"
+query = "two groups with a different spread: which test should I run?"
+expect = ["ttest"]
+
+[[question]]
+id = "hard-busy-besides-study"
+path = "push"
+query = "how busy am I besides studying?"
+expect = ["job_hours"]
+
+[[question]]
+id = "hard-picture-synonym"
+path = "push"
+query = "show me a picture of how it works"
+expect = ["diagrams"]
+
+[[question]]
+id = "hard-next-summer"
+path = "push"
+query = "what am I doing next summer?"
+expect = ["internship"]
+held_out = true
+
+[[question]]
+id = "hard-danish-typo"
+path = "push"
+query = "tesserakt kan ikke læse etiketterne"
+expect = ["tesseract"]
+
+[[question]]
+id = "hard-danish-study"
+path = "push"
+query = "hvad studerer jeg?"
+expect = ["bsc"]
+
+[[question]]
+id = "hard-buried-facets"
+path = "push"
+query = "I spent the morning cleaning the field data from the last sampling trip, renamed a few columns, dropped the duplicate rows and checked the units, and now the species chart squeezes every panel together, so how do I get the facets to use their own y axis without breaking the colours we picked last week for the report?"
+expect = ["ggplot_facets"]
+held_out = true
+
+[[question]]
+id = "hard-two-records"
+path = "push"
+query = "plan my week around the chess club and the lab job"
+expect = ["chess", "job_hours"]
+
+[[question]]
+id = "hard-near-miss-bakery"
+path = "push"
+query = "I want to bake bread this weekend"
+nothing = true
+forbid = ["early_shift", "bakery_job"]
+
+[[question]]
+id = "hard-recall-supervisor"
+path = "recall"
+query = "what did my lab supervisor tell me?"
+expect = ["sam", "lab_job"]
+held_out = true
+
+[[question]]
+id = "hard-recall-pvalue-level"
+path = "recall"
+query = "how well do I know p-values?"
+expect = ["pvalue"]
+
+# --- tasks and more concepts in the seed (phase 5, owner 2026-11-17) ---
+
+[[question]]
+id = "recall-task-by-words"
+path = "recall"
+query = "csv export"
+scope = "tasks"
+expect = ["csv_task"]
+
+[[question]]
+id = "recall-tasks-latest"
+path = "recall"
+query = ""
+scope = "tasks"
+expect = ["facet_task", "report_task"]
+
+[[question]]
+id = "push-regex-concept"
+path = "push"
+query = "how do I use a regex to clean the species names in R?"
+expect = ["regex"]
+
+[[question]]
+id = "recall-anova-level"
+path = "recall"
+query = "how well do I know ANOVA?"
+scope = "concepts"
+expect = ["anova"]
+
+[[question]]
+id = "recall-git-branches"
+path = "recall"
+query = "git branches"
+expect = ["branches"]
+
+# --- one word, two domains (use-case brainstorm finding 8, owner 2026-11-18) ---
+# "normalization" is a statistics concept (scaling data) and a databases one (normal forms):
+# the push must bring the one the prompt means, not the other domain's level.
+
+[[question]]
+id = "two-domains-tables"
+path = "push"
+query = "how do I normalize my tables to third normal form?"
+expect = ["normal_forms"]
+forbid = ["scaling"]
+
+[[question]]
+id = "two-domains-leaves"
+path = "push"
+query = "should I normalize the leaf measurements before the PCA?"
+expect = ["scaling"]
+forbid = ["normal_forms"]
+
+# --- push noise (2026-12-02, freeze exception "Push noise tuning"): everyday chat words ---
+# Real use showed common words ("task", "data", "test", "plan") pulling in unrelated records,
+# often a domain with all its concepts. These prompts should push nothing, or only the named
+# record. Written before tuning; `held_out` ones are never looked at while tuning.
+
+[[question]]
+id = "noise-big-task"
+path = "push"
+query = "ok, let's do the data part tomorrow, it's a big task"
+nothing = true
+
+[[question]]
+id = "noise-run-tests"
+path = "push"
+query = "run the tests again before I push"
+nothing = true
+
+[[question]]
+id = "noise-explain-plan"
+path = "push"
+query = "can you explain the plan in simpler words?"
+nothing = true
+
+[[question]]
+id = "noise-format-table"
+path = "push"
+query = "format that as a table please"
+forbid = ["normal_forms"]
+
+[[question]]
+id = "noise-pvalue-data"
+path = "push"
+query = "is my p-value from the t-test wrong because of the data?"
+expect = ["ttest", "pvalue"]
+forbid = ["normal_forms"]
+
+[[question]]
+id = "noise-time-tokyo"
+path = "push"
+query = "what time is it in Tokyo?"
+nothing = true
+held_out = true
+
+[[question]]
+id = "noise-branch-facets"
+path = "push"
+query = "which git branch should the facet fix go on?"
+expect = ["branches", "ggplot_facets"]
+held_out = true
+
+[[question]]
+id = "noise-report-table"
+path = "push"
+query = "the table in the report looks off, fix the borders"
+nothing = true
+held_out = true

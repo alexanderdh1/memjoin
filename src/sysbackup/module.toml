@@ -1,0 +1,49 @@
+# sysbackup manifest: draft v0 under D-021 (extension contract, status: proposed), as memjoin's.
+# It lives in this folder so moving sysbackup to `hub` is moving the folder (D-038, 2026-11-27).
+# Write and keep this file. Do NOT build install or parsing tooling for it (D-020).
+
+[identity]
+name = "sysbackup"
+kind = "service"
+version = "0.1.0"
+purpose = "one encrypted off-machine backup for every data folder of the system, one restic tag per folder"
+
+[requires]
+python = ">=3.14"            # standard library only; installed with memjoin's `uv tool install`
+programs = ["restic 0.20.0 (BSD-2-Clause)", "rclone 1.76.0 (MIT), for an rclone: repository"]
+# no other project: it reads the listed folders as files only, never through their code
+
+[owns]
+data = "~/.sysbackup/"       # SYSBACKUP_HOME overrides; config.toml, password, status.json, staging/, logs/
+format = "toml config, json status, restic repository (encrypted) in the owner's Backblaze B2 bucket"
+personal = true              # the repository holds every listed folder, encrypted
+sensitive = true
+retention = "7 daily + 4 weekly + 6 monthly snapshots per folder; `forget-history SET` deletes a folder's history for good"
+backup = "it is the backup; restoring needs only restic and the password (README)"
+
+[reads]
+folders = "each [[set]] path in ~/.sysbackup/config.toml, as files (SQLite databases through SQLite's backup API, read-only)"
+
+[writes]
+# nothing in other projects. memjoin's card reads status.json (a documented contract, schema 1)
+
+[exposes]
+cli = ["init", "run", "status", "restore", "forget-history", "timer install|status|remove"]
+files = ["~/.sysbackup/status.json (schema 1, documented in status.py; memjoin's card reads it)"]
+
+[triggers]
+schedule = ["opt-in: `sysbackup timer install` runs `sysbackup run` daily at 04:30, catching up after sleep"]
+
+[actions]
+# uploads encrypted data to the configured repository; nothing else outside itself
+
+[secrets]
+password = "~/.sysbackup/password (user-only; also in the owner's password manager and on paper)"
+rclone = "rclone.conf in rclone's own folder (the B2 application key); never in a data folder or a repository"
+
+[health]
+check = "sysbackup status"
+
+[lifecycle]
+install = "restic and rclone on PATH; a private B2 bucket and an application key for it; rclone config (hard_delete = true); sysbackup init --repository rclone:b2:BUCKET/sysbackup"
+uninstall = "sysbackup timer remove; the repository in B2 and ~/.sysbackup stay until deleted by hand"

@@ -1,0 +1,98 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-hook",
+            "args": [
+              "SessionStart",
+              "/memjoin:consolidate",
+              "0.2.0"
+            ]
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-hook",
+            "args": [
+              "UserPromptSubmit"
+            ]
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-hook",
+            "args": [
+              "Stop"
+            ]
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-hook",
+            "args": [
+              "StopFailure"
+            ]
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-hook",
+            "args": [
+              "PreCompact"
+            ]
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-hook",
+            "args": [
+              "SessionEnd"
+            ]
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-guard",
+            "args": [
+              "memjoin:consolidator"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

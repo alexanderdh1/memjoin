@@ -1,0 +1,69 @@
+# memjoin manifest: draft v0 under D-021 (extension contract, status: proposed)
+# The format may still change after the contract test (the manifests for tasks + groceries).
+# Write and keep this file. Do NOT build install or parsing tooling for it:
+# that belongs to assistant's install script (D-020).
+
+[identity]
+name = "memjoin"            # also its caller name (D-017)
+kind = "project"
+version = "0.2.0"
+purpose = "local memory and user model: facts, knowledge levels, learning profile, measured time"
+
+[requires]
+platform = "claude-code"     # hooks + MCP; other clients via adapters later (step C, D-014)
+python = ">=3.14"            # installed with `uv tool install`
+# no other projects: memjoin depends on nothing in the system
+
+[owns]
+data = "~/.personal-memory/" # MEMORY_HOME overrides; memory.db, backups/, transcripts/, export/, logs/, eval/, config.toml
+format = "sqlite, markdown export, jsonl transcript copies"
+personal = true
+sensitive = true             # may hold GDPR Art. 9 data on explicit request
+retention = "records: kept as ended/corrected/retracted, removed only by `memjoin forget`; transcript copies: 365 days after the session finished"
+backup = "local rotating DB backups (7 daily + 4 weekly) + git of export/; encrypted off-machine: sysbackup (restic), its own command in this repo, without transcripts/ and backups/"
+
+[reads]
+sysbackup = "$SYSBACKUP_HOME/status.json (else ~/.sysbackup/), read-only: the card's line when a backup is over 3 days old; config.toml's existence for forget's hint. As the hook sees it: Claude Code's environment, not the timer's"
+
+[writes]
+# nothing in other projects. Other systems write INTO memjoin through its tools, with their
+# caller name; a fact from another caller stays hidden until the user confirms it.
+
+[exposes]
+tools = ["recall", "remember", "fix", "get_learner_context"]   # public contract: additive changes only (D-003)
+cli = ["init", "profile", "migrate", "export", "consolidate next|show|apply|--auto", "revert", "requeue", "estimate", "forget", "review", "stats", "doctor", "import", "timer install|status|remove", "todo-time", "timed", "markers", "outbox", "add-folder", "retire", "bring-home", "device list|remove"]
+# For other systems: `memjoin estimate KIND RAW [--pace claude|user] --json`, and `--json` alone for the task kinds; `todo-time UUID... --json` (tasks, D-024). Claude itself may not run estimate, stats, todo-time or timed (the Bash guard). `timed` is the owner's own (phase 5 hand times in eval/hand-times.toml).
+server = "memjoin serve --device NAME"   # what another PC's memjoin starts over ssh (plan 0015); NAME stands in its authorized_keys line; not for hand use
+events = []                  # none yet; hub may subscribe later (e.g. "check?" facts)
+
+[triggers]
+hooks = ["SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "PreCompact", "SessionEnd", "PreToolUse"]
+# MessageDisplay: not the plugin's. One hook in the user's settings runs `memjoin-display` for the whole
+# system (D-043); it starts it only for a batch holding `task+` or `estimate \"` (display.py MARK, ESTIMATE_MARK).
+commands = ["/memjoin:consolidate", "/memjoin:memory-review", "/memjoin:memory-setup", "/memjoin:build", "/memjoin:learn"]
+schedule = []                # opt-in, by the user: `memjoin timer install` runs `consolidate --auto` daily
+# Daily housekeeping (orphan sweep, backup, transcript retention) starts from the Stop hook.
+
+[actions]
+# none: memjoin never acts outside itself
+
+[secrets]
+# none
+
+[cost]
+model = "sonnet for consolidation (a subagent or one `claude -p` per batch); no other model calls of its own"
+card_tokens_max = 1500       # per session start
+instructions_tokens = 400    # about, per session (the MCP server's instructions)
+push_tokens_max = 400        # per prompt, often 0
+recall_tokens_default = 400  # the caller may ask for up to 2000
+learner_tokens_default = 300 # the caller may ask for up to 1000
+consolidation_batch_tokens = 40000   # up to 5 batches per run, each in a fresh context; logs/auto-runs.log records --auto's real usage
+daily_ceiling_tokens = "TBD after the phase 5 eval"   # measured via the injection log + batch_tokens
+
+[health]
+check = "memjoin doctor"
+
+[lifecycle]
+install = "uv tool install + memjoin init + claude plugin install memjoin@memjoin (each idempotent; the database migrates at SessionStart)"
+disable = "claude plugin disable memjoin@memjoin"
+uninstall = "memjoin timer remove + claude plugin uninstall memjoin@memjoin + uv tool uninstall memjoin; leaves the data dir untouched; `memjoin export` first"
