@@ -41,6 +41,7 @@ from memjoin.adapters.cli.wire import (
     read_message,
     to_line,
 )
+from memjoin.core import delivery
 from memjoin.core.backups import BackupBusyError, backup_lock
 from memjoin.core.clock import Clock, format_instant, parse_instant
 from memjoin.core.copies import clean, install, newest
@@ -261,7 +262,7 @@ def contact(
             for message in _messages(items, files):
                 alive()
                 answer = ask(link, {"do": message})
-                last_seq = max(last_seq, _store(outbox, message, answer))
+                last_seq = max(last_seq, _store(outbox, message, answer, home))
         alive()
         older = fetch_copy(link, home, alive)
         try:
@@ -371,7 +372,12 @@ def _newest_bytes(home: Path) -> bytes:
         return b""
 
 
-def _store(outbox: Outbox, message: list[dict[str, Any]], answer: dict[str, Any]) -> int:
+def _store(
+    outbox: Outbox,
+    message: list[dict[str, Any]],
+    answer: dict[str, Any],
+    home: Path,
+) -> int:
     """The newest item answered (0: none). Raises `Stopped` after storing what was done."""
     done = answer.get("done")
     if not isinstance(done, list) or len(done) > len(message):
@@ -392,6 +398,7 @@ def _store(outbox: Outbox, message: list[dict[str, Any]], answer: dict[str, Any]
         swept = found.get("swept")
         for session in swept if isinstance(swept, list) else []:
             outbox.drop_notices(str(session), newest)
+            delivery.forget(home, str(session))  # nor its way of getting records
     stop = answer.get("stop")
     if stop is None:
         if len(done) < len(message):

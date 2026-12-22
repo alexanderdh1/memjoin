@@ -78,7 +78,9 @@ def test_import_queues_and_estimates(home: Path, claude: Path) -> None:
     first, second = out.splitlines()
     assert first == "found 2 transcripts · 2 queued"
     assert second.startswith("batch text ≈ ")
-    assert second.endswith(" tokens (~1 batch of 40k); run /consolidate (up to 5 batches each)")
+    assert second.endswith(
+        " tokens (~1 batch of 40k); run /memjoin:consolidate (up to 5 batches each)"
+    )
     code, out, _ = cli(home, claude, "consolidate", "next")
     assert code == 0
     assert "Bayesian statistics" in out
@@ -197,4 +199,4 @@ def test_estimate_line(tokens: int, text: str | None) -> None:
     if text is None:
         assert line is None
     else:
-        assert line == f"{text}; run /consolidate (up to 5 batches each)"
+        assert line == f"{text}; run /memjoin:consolidate (up to 5 batches each)"

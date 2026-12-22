@@ -1034,3 +1034,64 @@ def test_a_task_in_another_folder_stays_listed(conn: sqlite3.Connection) -> None
     t = folder_task(conn, "/home/example/plot")
     episode(conn, "diary", kind=EpisodeKind.PROJECT, path="/home/example/diary", sensitive=True)
     assert index(conn, "walrus diary", scope="tasks").refs == (t,)
+
+
+# --- records opened by id get a larger budget than a search list (owner, 2026-12-20) ---
+
+
+def long_facts(conn: sqlite3.Connection, count: int) -> list[object]:
+    return [fact(conn, f"walrus {n} " + "word " * 40) for n in range(count)]
+
+
+def test_records_opened_by_id_are_not_cut_at_the_lists_budget(conn: sqlite3.Connection) -> None:
+    ids = long_facts(conn, 8)
+    whole = details(conn, ids, max_tokens=2000)
+    assert 400 < whole.tokens <= 1000
+    assert not whole.truncated
+    assert details(conn, ids) == whole
+    assert details(conn, ids, max_tokens=None) == whole
+    assert index(conn, " ".join(str(i) for i in ids)) == whole  # ids given as the query
+
+
+def test_records_opened_by_id_are_cut_at_a_thousand(conn: sqlite3.Connection) -> None:
+    ids = long_facts(conn, 20)
+    assert details(conn, ids, max_tokens=2000).tokens > 1000
+    found = details(conn, ids)
+    assert 400 < found.tokens <= 1000
+    assert found.truncated
+    assert index(conn, " ".join(str(i) for i in ids)) == found
+
+
+def test_a_budget_that_is_given_is_kept_for_records_too(conn: sqlite3.Connection) -> None:
+    ids = long_facts(conn, 8)
+    small = details(conn, ids, max_tokens=400)
+    assert small.tokens <= 400
+    assert small.truncated
+    assert index(conn, " ".join(str(i) for i in ids), max_tokens=400) == small
+
+
+def test_a_search_list_keeps_its_budget(conn: sqlite3.Connection) -> None:
+    long_facts(conn, 20)
+    found = index(conn, "walrus")
+    assert found.tokens <= 400
+    assert found.truncated
+    assert index(conn, "walrus", max_tokens=None) == found
+    assert index(conn, "walrus", max_tokens=400) == found
+    assert index(conn, "walrus", max_tokens=1000).tokens > 400
+
+
+def test_ids_among_search_words_are_a_search(conn: sqlite3.Connection) -> None:
+    """Only a query of nothing but ids opens records, and gets their budget."""
+    ids = long_facts(conn, 20)
+    found = index(conn, f"{ids[0]} walrus")
+    assert found.tokens <= 400
+    assert "details" not in found.text.splitlines()[0]
+
+
+@pytest.mark.parametrize("bad", [49, 2001, 0, -1])
+def test_the_budgets_limits_hold_for_records_too(conn: sqlite3.Connection, bad: int) -> None:
+    (f,) = long_facts(conn, 1)
+    with pytest.raises(ValueError, match="max_tokens"):
+        details(conn, [f], max_tokens=bad)
+    assert details(conn, [f], max_tokens=50).tokens <= 50
+    assert details(conn, [f], max_tokens=2000).refs == (f,)

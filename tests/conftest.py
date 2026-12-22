@@ -10,6 +10,8 @@ write path's rules. `refs` maps each fixture `ref` to its `(kind, id)`.
 Git is kept to the temp folder first (`git_safety.py`): a git hook runs the checks with
 `GIT_DIR` and `GIT_WORK_TREE` set, and the tests' git then changed the real repository
 (2026-12-17, twice: its config, a branch, two tags and a worktree's HEAD).
+
+The user's real data folders are out of reach for the whole process (`home_safety.py`).
 """
 
 import json
@@ -22,6 +24,7 @@ from typing import Any
 import pytest
 
 from git_safety import contain_git
+from home_safety import keep_out
 from memjoin.core import backup_status
 from memjoin.core.clock import FixedClock
 from memjoin.core.db import connect
@@ -29,6 +32,7 @@ from memjoin.core.ids import new_uuid
 from memjoin.core.migrate import migrate, packaged_migrations
 
 contain_git(os.environ)  # before anything runs git (git_safety.py)
+keep_out(os.environ)  # before a test can change where the user's home is (home_safety.py)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "example_user.json"
 AT = "2026-11-02T12:00:00Z"

@@ -60,6 +60,13 @@ NOT_SET_UP_LINE = (
 )
 # The same news for the user's own screen: the line above is a fact for Claude.
 NOT_SET_UP_NOTICE = "memjoin: not set up on this machine, nothing is remembered; run `memjoin init`"
+# A database or schema that can't be read at the start: no card ever comes to count the error,
+# so the start says it at once. `{error}` is the error's type only, never its message.
+MEMORY_DOWN_LINE = (
+    "memjoin: memory could not be read ({error}); no card or records this session; "
+    "the user runs `memjoin doctor`"
+)
+MEMORY_DOWN_NOTICE = "memjoin: memory could not be read ({error}); run `memjoin doctor`"
 LABELS = (
     "memjoin",
     "mode",

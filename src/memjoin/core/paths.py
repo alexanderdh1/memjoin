@@ -1,6 +1,7 @@
 """Where the data lives (CLAUDE.md: `~/.personal-memory/`, override with `MEMORY_HOME`), and
 how stored folder paths compare."""
 
+import hashlib
 import ntpath
 import posixpath
 import re
@@ -43,6 +44,23 @@ def refused_mode_file(home: Path, session_id: int) -> Path:
     """An empty file: this session's last mode switch was refused (a folder too broad for a
     project, wave 2 A5.13), and Claude isn't told yet."""
     return home / "logs" / f"refused-mode-{session_id}"
+
+
+def lookup_file(home: Path, ext_id: str) -> Path:
+    """An empty file: this session started in look-up mode (`core.delivery`). Named by a digest
+    of Claude Code's session id, as is the next one by its folder: no text of a payload
+    reaches a file name."""
+    return home / "logs" / f"lookup-{_digest(ext_id)}"
+
+
+def lookup_next_file(home: Path, cwd: str) -> Path:
+    """What a session that ended with `/clear` or `/resume` in this folder leaves for the one
+    that follows it in the same window: the time and its mode."""
+    return home / "logs" / f"lookup-next-{_digest(cwd)}"
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()[:32]
 
 
 def user_home(env: Mapping[str, str]) -> str | None:

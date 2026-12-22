@@ -957,6 +957,8 @@ def test_a_hand_back_on_a_forgotten_session_writes_nothing(
         (CROSS, True),
         ("\n\t" + CROSS, True),
         ("<task-notification>done", True),  # no newline after the tag
+        ("[Cross-session idle notice] b is idle", True),
+        ("[Cross-session] notes, please", False),
         ("\t\n" + FRAMED, True),
         ("", False),
         ("   \n", False),

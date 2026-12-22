@@ -46,7 +46,7 @@ def test_manifest() -> None:
 
 def test_every_event_runs_the_installed_hook_command() -> None:
     hooks = load("hooks/hooks.json")["hooks"]
-    assert sorted(hooks) == sorted([*EVENTS, "PreToolUse"])
+    assert sorted(hooks) == sorted([*EVENTS, "PreToolUse", "PostToolUse"])  # those two below
     for event in EVENTS:
         [group] = hooks[event]
         [hook] = group["hooks"]
@@ -71,7 +71,11 @@ def test_the_plugin_registers_no_display_hook() -> None:
 
 
 def test_mcp_server_entry() -> None:
-    assert load(".mcp.json") == {"mcpServers": {"memjoin": {"command": "memjoin-mcp"}}}
+    """`alwaysLoad` (Claude Code's key, inside the server's entry): the tools are in a
+    session from its start, not behind tool search, so a look-up is one step (owner,
+    2026-12-20, item 10). A plugin file can't follow the setting, so it holds in both modes."""
+    server = {"command": "memjoin-mcp", "alwaysLoad": True}
+    assert load(".mcp.json") == {"mcpServers": {"memjoin": server}}
 
 
 def plugin_commands() -> set[str]:

@@ -73,6 +73,8 @@ from memjoin.core.tokens import HeuristicTokenCounter, TokenCounter
 HEADER = "memjoin · recall"
 MIN_TOKENS = 50
 MAX_TOKENS = 2000
+LIST_TOKENS = 400  # a search list: sorted best first, and it says how many more there are
+DETAILS_TOKENS = 1000  # records asked for by id: not to be cut (owner, 2026-12-20, item 12)
 MAX_LINES = 50
 MAX_IDS = 20
 HISTORY = 20
@@ -132,12 +134,13 @@ def recall_index(
     scope: str = "all",
     at: date | None = None,
     languages: Sequence[str] = ("en",),
-    max_tokens: int = 400,
+    max_tokens: int | None = None,
     counter: TokenCounter = _COUNTER,
 ) -> Recall:
     """The index for `query` within `scope`, states on `at` (default today). A query made
     only of display ids (`e2 s11, f3`) is answered as `recall_details` for them: callers put
-    ids there too (seen in real sessions), and ids are no search words."""
+    ids there too (seen in real sessions), and ids are no search words. `max_tokens` None:
+    `LIST_TOKENS`, or for such a query the details' own default."""
     ids = _only_ids(query)
     if ids:
         return recall_details(conn, clock, zone, ids=ids, max_tokens=max_tokens, counter=counter)
@@ -145,11 +148,12 @@ def recall_index(
         raise ValueError(f"scope {scope!r} is not yet supported")
     if scope not in SCOPES:
         raise ValueError(f"unknown scope {scope!r}; use one of {', '.join(SCOPES)}")
-    _check_budget(max_tokens)
+    budget = _budget(max_tokens, LIST_TOKENS)
     memory = Memory(conn, clock, zone)
     view = _View(conn, memory, at or memory.today(), Knowledge(conn, clock))
     view.asked_at = at  # tasks filter only on a date the caller gave
-    terms = build_query(query, languages, short=True)  # `R`, `Go`: asked on purpose (A5.7)
+    # asked on purpose: `R`, `Go` kept (A5.7), and a plural finds its singular
+    terms = build_query(query, languages, short=True, forms=True)
     kinds = SCOPES[scope]
     label = ""  # what the header calls the lines
     if terms.terms:
@@ -202,7 +206,7 @@ def recall_index(
         count = str(shown) if shown == total else f"{shown} of {total}"
         return f"{HEADER}: {count}{label}"
 
-    return _fit(header, lines, max_tokens, counter)
+    return _fit(header, lines, budget, counter)
 
 
 def recall_details(
@@ -211,21 +215,21 @@ def recall_details(
     zone: tzinfo | None,
     *,
     ids: Sequence[object],
-    max_tokens: int = 400,
+    max_tokens: int | None = None,
     counter: TokenCounter = _COUNTER,
 ) -> Recall:
-    """Full records and their history for up to 20 ids."""
+    """Full records and their history for up to 20 ids. `max_tokens` None: `DETAILS_TOKENS`."""
     if not ids:
         raise ValueError("recall details need at least one of the ids from the index")
     if len(ids) > MAX_IDS:
         raise ValueError(f"at most {MAX_IDS} ids at a time, got {len(ids)}")
-    _check_budget(max_tokens)
+    budget = _budget(max_tokens, DETAILS_TOKENS)
     memory = Memory(conn, clock, zone)
     view = _View(conn, memory, memory.today(), Knowledge(conn, clock))
     lines: list[_Line] = []
     for raw in dict.fromkeys(ids):
         lines += view.details(raw, conn, zone)
-    return _fit(lambda _: f"{HEADER}: details", lines, max_tokens, counter)
+    return _fit(lambda _: f"{HEADER}: details", lines, budget, counter)
 
 
 class _View:
@@ -686,9 +690,13 @@ def _only_ids(query: str) -> list[str]:
     return tokens if all(looks_like_display_id(t) for t in tokens) else []
 
 
-def _check_budget(max_tokens: int) -> None:
+def _budget(max_tokens: int | None, default: int) -> int:
+    """The budget asked for, checked; `default` when none was."""
+    if max_tokens is None:
+        return default
     if not MIN_TOKENS <= max_tokens <= MAX_TOKENS:
         raise ValueError(f"max_tokens must be {MIN_TOKENS} to {MAX_TOKENS}, got {max_tokens}")
+    return max_tokens
 
 
 def _note(text: str, counter: TokenCounter) -> Recall:

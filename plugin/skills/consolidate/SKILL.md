@@ -14,4 +14,4 @@ One exception: if an agent's whole answer is the line ``this PC's memory is on a
 
 Otherwise never run `memjoin` yourself and never read the transcripts or the batch: the agents do that. Don't add, summarize or interpret anything.
 
-Then show the user each round's answer verbatim, in order, under `round 1`, `round 2`, …, leaving out a last round that answered `nothing to consolidate`. If the queue was empty from the start, say only `nothing to consolidate`. After 5 rounds, if the last report's queue line names sessions waiting, add: `more sessions are waiting; run /consolidate again`. Each report ends with its undo line (`memjoin revert r7`); a record that is wrong can also be fixed in chat.
+Then show the user each round's answer verbatim, in order, under `round 1`, `round 2`, …, leaving out a last round that answered `nothing to consolidate`. If the queue was empty from the start, say only `nothing to consolidate`. After 5 rounds, if the last report's queue line names sessions waiting, add: `more sessions are waiting; run /memjoin:consolidate again`. Each report ends with its undo line (`memjoin revert r7`); a record that is wrong can also be fixed in chat.

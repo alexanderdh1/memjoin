@@ -4,13 +4,13 @@ A long-term memory for [Claude Code](https://claude.com/claude-code) about one p
 
 - **The AI proposes, code decides.** Claude reports what it saw; fixed rules in Python turn that into levels, states and estimates.
 - **Nothing is overwritten.** A record is ended, corrected or retracted, and it keeps where it came from. Only you can delete, with one command.
-- **Small by design.** A card at session start (at most 1,500 tokens), a few lines per prompt when something matches (at most 400), and the rest on request.
+- **Small by design.** A session starts with a card (at most 1,500 tokens) and memjoin's four tools (about 2,600). The rest comes when Claude looks it up; a search returns at most 400 tokens unless Claude asks for more.
 
 Why it exists, what it does and how well it works: **[docs/writeup.md](docs/writeup.md)**.
 
 **Who it's for:** someone who uses Claude Code every day, across several projects, and wants it to remember them: how they like answers, what they already know, and how long their work really takes. If you have one project and a handful of preferences, a `CLAUDE.md` file is simpler.
 
-**Status:** 0.2.0, a personal project in daily use by one person, its author, on Windows 11. It is published as it is, with no support promised. What hasn't been tried is listed under [What is untested](#what-is-untested). MIT licence.
+**Status:** 0.3.2, a personal project in daily use by one person, its author, on Windows 11. It is published as it is, with no support promised. What hasn't been tried is listed under [What is untested](#what-is-untested). MIT licence.
 
 ## What it looks like
 
@@ -85,6 +85,31 @@ correct = false
 
 Time is still measured, so you can switch it back on later and lose nothing. The screen then shows Claude's number marked `uncorrected` (`Task: Fix login · 30 min, uncorrected`), and `memjoin doctor` says `not corrected`.
 
+### Choose how Claude gets your records
+
+By default Claude looks them up: it searches your memory (with the tool `recall`) before it answers a question or starts on a new topic. Two things come without a search, because Claude often doesn't search for a topic that comes up in the middle of a conversation:
+
+- **What you know of a concept your prompt names,** like "what is recursion?". Initials work too, in capitals, for names of three words or more.
+- **What you know of a concept that another plugin's tool names,** like a to-do called "Recursion exercises".
+
+The other way is to send the records that match each prompt along with it, at most 400 tokens. To switch, put this in `~/.personal-memory/config.toml`:
+
+```toml
+[memory]
+delivery = "push"  # the default is "lookup"
+```
+
+I tested both on a copy of my own memory, with Opus 5.6, Haiku 5.5 and Sonnet 5.5. Two study conversations asked about 9 topics in all, twice per model. Was the right record there when Claude answered?
+
+| Way | Right record there | Other records sent along |
+|---|---|---|
+| look-up (default) | 54 of 54 | 12 |
+| push | 36 of 54 | 196 |
+
+**Which one to choose:** keep the default on Opus and Haiku. On Sonnet 5.5 it's close: it found 8 of 12 personal facts by looking them up, and got 9 of 12 with the push. A look-up is one more step, so those answers take a little longer.
+
+Restart your open Claude Code windows after switching to look-ups; a switch to the push counts from your next prompt. `memjoin doctor` shows which one is set.
+
 ### Update
 
 Close every Claude Code session, pull the clone, then:
@@ -93,6 +118,8 @@ Close every Claude Code session, pull the clone, then:
 claude plugin marketplace update memjoin
 claude plugin update memjoin@memjoin
 ```
+
+**Coming from 0.2.0:** Claude now looks your records up instead of getting them with each prompt. To keep the old way, set `delivery = "push"` ([above](#choose-how-claude-gets-your-records)).
 
 On Windows an open session locks `memjoin-mcp.exe`, so a reinstall can fail and leave `memjoin` missing from PATH. With every session closed, `uv tool install --force --editable <folder>` puts it back.
 

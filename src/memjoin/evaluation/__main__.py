@@ -1,9 +1,13 @@
-"""`python -m memjoin.evaluation retrieval|prepare|score …` (see each command's help).
+"""`python -m memjoin.evaluation retrieval|prepare|score|lookups …` (see each command's help).
 
 `retrieval` builds a fresh database in a temporary folder (never the data dir), seeds it, asks the
 questions with a fixed clock and zone, and prints the report (also to `--out`, folders
 created). Exit 0 with a report, whatever it scores (the report lists failures first); exit 2
 on bad input or arguments.
+
+`lookups FOLDER` counts the look-up trial from Claude Code's transcripts (`~/.claude/projects`):
+totals only, so the report can go into the repo. `--skipped` prints the skipped questions
+instead, which are the user's own words: for the screen, so it takes no `--out`.
 """
 
 import argparse
@@ -13,7 +17,7 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import IO
 from zoneinfo import ZoneInfo
@@ -25,6 +29,7 @@ from memjoin.core.memory import Memory
 from memjoin.core.migrate import migrate, packaged_migrations
 from memjoin.core.paths import DB_NAME
 from memjoin.core.sessions import QueueStatus
+from memjoin.evaluation import lookups
 from memjoin.evaluation.prepare import REFS_FILE, parse_scenarios, prepare
 from memjoin.evaluation.retrieval import parse_questions, report, run
 from memjoin.evaluation.score import report as score_report
@@ -76,6 +81,13 @@ def main(argv: Sequence[str], *, out: IO[str], err: IO[str], sha: Callable[[], s
     )
     scoring.add_argument("--model", default="?", help="the consolidator agent's model")
     scoring.add_argument("--out", type=Path)
+    looking = commands.add_parser("lookups", help="the look-up trial's counts, from transcripts")
+    looking.add_argument("folder", type=Path, help="a Claude Code projects folder")
+    looking.add_argument("--since", type=date.fromisoformat, help="first day, YYYY-MM-DD")
+    looking.add_argument("--until", type=date.fromisoformat, help="last day, YYYY-MM-DD")
+    looking.add_argument("--sdk", action="store_true", help="count prompts sent by a program too")
+    looking.add_argument("--skipped", action="store_true", help="list the skipped questions")
+    looking.add_argument("--out", type=Path)
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:  # --help (0) or a usage error argparse printed (2)
@@ -87,7 +99,14 @@ def main(argv: Sequence[str], *, out: IO[str], err: IO[str], sha: Callable[[], s
         if args.command == "prepare":
             out.write(_prepare(args.dir, args.scenarios, args.seed))
             return 0
-        if args.command == "score":
+        if args.command == "lookups":
+            if args.skipped and args.out is not None:
+                raise ValueError("--skipped shows the user's own words: no --out with it")
+            found = lookups.read_folder(
+                args.folder, since=args.since, until=args.until, sdk=args.sdk
+            )
+            text = lookups.skipped(found) if args.skipped else lookups.report(found)
+        elif args.command == "score":
             text = _score(args.dir, args.scenarios, args.model, sha() or "unknown")
         else:
             text = _retrieval(args.seed, args.questions, sha() or "unknown")

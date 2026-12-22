@@ -44,7 +44,7 @@ def estimate_line(tokens: int) -> str | None:
     plural = "batch" if batches == 1 else "batches"
     return (
         f"batch text ≈ {size} tokens (~{batches} {plural} of {BATCH_TOKENS // 1000}k); "
-        "run /consolidate (up to 5 batches each)"
+        "run /memjoin:consolidate (up to 5 batches each)"
     )
 
 

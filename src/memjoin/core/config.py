@@ -12,6 +12,16 @@ way (wave 2, A6.13).
 
 `[estimates] correct = false` switches the estimate correction off (D-048). Anything but a
 bool there, or a file that can't be read, leaves it on: a broken file never switches it off.
+
+`[memory] delivery = "lookup"`, the default since 0.3.2: Claude looks records up itself and the
+per-prompt hook pushes only the concepts that the prompt names (decisions, 2026-12-20, item 10,
+and 2026-12-22; `core.delivery`). A bad value gives it too. `"push"` sends records with each
+prompt; so does a file that can't be read, which may have said so.
+
+`[memory] documents = "titles"` or `"text"`: when Claude reads a document, what the user knows
+of the concepts its titles name or its text says often, or its whole text names, is shown
+(`core.late`). `"off"`, the default,
+is what any other value and a file that can't be read give.
 """
 
 import re
@@ -39,6 +49,8 @@ class Config:
     sends: bool = False  # `[server]`: this PC's memory is on a server (plan 0015)
     server: str | None = None  # the server's name in `~/.ssh/config`; None: not usable
     correct: bool = True  # `[estimates] correct`: the estimate correction is on (D-048)
+    lookup: bool = True  # `[memory] delivery = "lookup"`: only named concepts pushed per prompt
+    documents: str = "off"  # `[memory] documents`: what of a document Claude reads counts
 
 
 _KNOWN: dict[str, frozenset[str]] = {
@@ -48,6 +60,7 @@ _KNOWN: dict[str, frozenset[str]] = {
     "search": frozenset({"languages"}),
     "server": frozenset({"host"}),
     "estimates": frozenset({"correct"}),
+    "memory": frozenset({"delivery", "documents"}),
 }
 _NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")  # a key shown in a note; others aren't quoted
 _HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{0,120}")  # never an option of ssh's
@@ -56,6 +69,8 @@ MAX_UNKNOWN_NOTES = 5
 UNREADABLE = "can't be read (a backslash path needs single quotes or /)"
 BAD_EXCLUDE = "consolidate.exclude must be a list of absolute folder paths"
 BAD_CORRECT = "estimates.correct must be true or false"
+BAD_DELIVERY = 'memory.delivery must be "push" or "lookup"'
+BAD_DOCUMENTS = 'memory.documents must be "off", "titles" or "text"'
 PAUSED = "consolidation waits until config.toml is fixed (memjoin doctor)"
 
 
@@ -68,7 +83,7 @@ def load_config(path: Path) -> tuple[Config, list[str]]:
     except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
         # the CLI prefixes `config.toml: `; a Windows path in double quotes is the usual cause.
         # The parser's message quotes the file, so it is never passed on.
-        return Config(exclude_known=False, readable=False), [UNREADABLE]
+        return Config(exclude_known=False, readable=False, lookup=False), [UNREADABLE]
     problems: list[str] = []
     zone = _section(data, "time", problems).get("zone")
     if zone is not None:
@@ -93,6 +108,15 @@ def load_config(path: Path) -> tuple[Config, list[str]]:
     if not isinstance(correct, bool):  # never 0 or "false": a bad switch leaves it on
         problems.append(BAD_CORRECT)
         correct = True
+    records = _section(data, "memory", problems)
+    delivery = records.get("delivery", "lookup")
+    if delivery not in ("push", "lookup"):  # `in` compares: a list or a number is neither
+        problems.append(BAD_DELIVERY)
+        delivery = "lookup"
+    documents = records.get("documents", "off")
+    if not isinstance(documents, str) or documents not in ("off", "titles", "text"):
+        problems.append(BAD_DOCUMENTS)
+        documents = "off"
     unknown, misplaced = _unknown(data)
     sends, host = "server" in data, None
     if sends:  # also with a bad name: what happens here must not go to an old memory.db
@@ -109,6 +133,8 @@ def load_config(path: Path) -> tuple[Config, list[str]]:
         sends=sends,
         server=host if isinstance(host, str) else None,
         correct=correct,
+        lookup=delivery == "lookup",
+        documents=documents,
     )
     return config, problems + unknown
 

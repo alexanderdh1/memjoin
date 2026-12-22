@@ -14,29 +14,34 @@ First I'll show the same question answered with and without memjoin. Then what g
 
 ## The same question, with and without memjoin
 
-A made-up biology student asks Claude: *"the groups have unequal spread, which test should I use?"* The second time, Claude also gets the short notes memjoin would have added about this student. Both answers are real and tested.
+A made-up biology student asks Claude: *"the groups have unequal spread, which test should I use?"* The second time, memjoin is installed and knows a little about this student. Both answers are real.
 
 **Without memjoin:**
 
-> Use **Welch's test**, which doesn't assume equal variances:
+> Use a **Welch test**, which doesn't assume equal variances:
 >
 > - **Two independent groups:** Welch's t-test
-> - **Three or more independent groups:** Welch's ANOVA, followed by Games-Howell for pairwise comparisons (not Tukey's HSD, which assumes equal variances)
+> - **Three or more independent groups:** Welch's ANOVA, followed by Games-Howell for pairwise comparisons (not Tukey, which assumes equal variances)
 >
-> *[a table with code for R and Python, then a list of special cases]*
+> *[a table with code for Python and R, then a list of special cases]*
 
 **With memjoin:**
 
-> **Use Welch's t-test for two groups, or Welch's ANOVA with Games-Howell post-hoc tests for three or more.** This assumes independent groups and a numeric outcome.
+> **Use a Welch test**, which doesn't assume equal spread:
 >
-> **Example: two groups with unequal spread**
-> - Group A: n = 10, mean 20, SD 6
-> - Group B: n = 40, mean 16, SD 2
-> - Student's t-test (assumes equal spread): t ≈ 3.58, df = 48, p < 0.001
-> - Welch's t-test: t ≈ 2.08, df ≈ 9.5, p ≈ 0.07
-> - The data are the same, but the conclusion changes. Student's result is overconfident here because the small group is the noisy one.
+> - **2 independent groups:** Welch's t-test, the one you ran on leaf sizes
+> - **3 or more independent groups:** Welch's ANOVA, then Games-Howell to see which pairs differ
 >
-> *[the code in Python, then why it works, then a list of special cases]*
+> *[an example with made-up numbers and the code in Python, then a small drawing of the two spreads]*
+>
+> - **Standard tests pool the variance:** Student's t-test and classic ANOVA use one shared spread for all groups, which fits neither group here.
+> - **Unequal group sizes make pooling riskier:**
+>   - Small group has the larger spread: too many false positives
+>   - Large group has the larger spread: real differences are easier to miss
+>
+> *[more on why it works, then what to watch out for, ending with:]*
+>
+> - **Reading the p-value:** it is how likely a difference at least this large would be if the true means were equal. It is not the chance that the means are equal.
 
 If you don't speak statistics: the second answer explains that the ordinary test can make a difference look real when it may not be. The first one never says that.
 
@@ -47,8 +52,10 @@ Each difference comes from something memjoin had stored:
 | Uses Python | Code in Python only, not in other languages |
 | Wants the example first, then the theory | The example comes first |
 | Wants detail in statistics | Shows what goes wrong with the ordinary test |
+| Has run a Welch t-test on leaf sizes | Reminds the student of it, and doesn't explain what a t-test is |
+| Once misread what a p-value means | Says how to read it, without being asked |
 
-I asked three times each way and show the first of each. Those three differences were there every time. Claude is free to use the information from memjoin as it sees fit, so it doesn't always include all of it. It also knew that this student learns well from diagrams and has run a Welch t-test on leaf sizes. It drew a diagram in one of the other two answers, and mentioned the leaf sizes in both, but did neither here.
+I asked three times each way and show the first of each. The first four differences were there every time, the last one in two of the three. Claude is free to use the information from memjoin as it sees fit, so it doesn't always include all of it.
 
 Both answers pick the right test, and the one with memjoin is longer. So it didn't make Claude smarter. It made the answer fit the person who asked. It's one question, so take it as an example, not as proof.
 
@@ -75,7 +82,7 @@ You can put it all in one global file instead, and that solves the copying. The 
 
 **Changing a line erases the past.** When "confused by Git branches" becomes "uses Git branches", the old line is gone, or buried in old versions. Was it wrong, or was it true until last month? If you want to see what you've learned, you need a real history.
 
-**Long sessions forget.** After a long session, Claude can start to lose track of the facts about you, because it's been a long time since it read your instructions file. memjoin adds what's relevant to every prompt you send, so what it knows about you stays fresh during the session.
+**Long sessions forget.** After a long session, Claude can start to lose track of the facts about you, because it's been a long time since it read your instructions file. memjoin asks Claude to look you up again when you ask a question or start on something new, so what it knows about you comes back when it's needed.
 
 ## What it replaces, and what it doesn't
 
@@ -106,7 +113,7 @@ Here is one day with memjoin, in three parts. It's the same biology student as b
 
 There are three parts in each drawing besides you: **Claude**, which writes the answers, **memjoin**, which is ordinary code, and the **database**, a file on your own machine where memjoin keeps what it has learned about you.
 
-memjoin connects to Claude Code in two ways. **Hooks** are small commands that Claude Code runs by itself at fixed moments, like when you open a session or send a question. An **MCP server** gives Claude extra tools, so it can look something up in your memory, save something you ask it to, or correct a record. The first two parts below run on hooks, so they don't depend on Claude remembering to look.
+memjoin connects to Claude Code in two ways. **Hooks** are small commands that Claude Code runs by itself at fixed moments, like when you open a session or send a question. An **MCP server** gives Claude extra tools, so it can look something up in your memory, save something you ask it to, or correct a record. The first part below runs on a hook, so it happens every time. In the second, Claude looks you up itself, because memjoin asks it to.
 
 ### 1. You open a session: Claude gets the card
 
@@ -157,7 +164,7 @@ The small codes are ids. If something is wrong, you tell Claude, and it uses the
 
 The card is short on purpose, so it doesn't say what you know about every subject. That comes when you ask about one.
 
-### 2. You ask something: Claude gets a hint about your level
+### 2. You ask something: Claude looks up what you know
 
 ```mermaid
 sequenceDiagram
@@ -166,23 +173,29 @@ sequenceDiagram
     participant memjoin
     participant Database
     You->>Claude: "the groups have unequal spread, which test should I use?"
-    memjoin->>Database: search with the words in the question
+    Claude->>memjoin: what does this person know about this?
+    memjoin->>Database: search with Claude's words
     Database-->>memjoin: t-test, has run one without help
-    memjoin->>Claude: adds that to your question
+    memjoin->>Claude: that, and how you like statistics explained
     Claude->>You: skips what a t-test is, explains why Welch's version fits
 ```
 
-Every question is looked up in the database, and only good matches are added. Sometimes that's nothing. This is the question from the top (Welch's test is the t-test made for unequal spread), and this is the hint behind the second answer:
+Claude looks you up before it answers a question or starts on a new topic. This is the question from the top (Welch's test is the t-test made for unequal spread), and this is what Claude got before it wrote the second answer, slightly cut:
 
 ```
-memjoin · relevant
-plot-app exports CSV with semicolons for Excel (f13)
+memjoin · learner context
+learn: order example first, then theory (f3) · learns well from diagrams (f4)
 statistics: t-test can_apply (concept c1, shown, last 2026-11)
-evidence (concept c1): shown can_apply · unaided · 2026-11-05: "ran a Welch t-test on leaf sizes" (v2)
 learn[statistics]: detailed explanations in statistics (f5)
+misconception (open): read a p-value as the chance the null is true (concept c2)
+evidence (concept c1): shown can_apply · unaided · 2026-11-05: "ran a Welch t-test on leaf sizes" (v2)
 ```
 
-**The search uses keywords.** Each subject is stored with its name and a few keywords, and memjoin looks for those words in your question. It doesn't understand what you mean. Here it found the t-test because the question contains the word "test". It mostly finds the right information, but keyword search isn't perfect.
+Claude doesn't always think of looking, mostly in the middle of a long conversation. So when your question names a subject memjoin knows, like "what is a p-value?", a hook adds what you know about it by itself.
+
+Until version 0.3.2 it worked the other way around: memjoin searched with your question and sent along whatever matched. You can still choose that.
+
+**The search uses keywords.** Each subject is stored with its name and a few keywords, and memjoin looks for the words Claude searches with. It doesn't understand what they mean. It helps that Claude picks the words: the student wrote "unequal spread", and Claude searched for "statistical test unequal variance groups". It mostly finds the right information, but keyword search isn't perfect.
 
 ### 3. That night: memjoin learns from the day
 
@@ -218,7 +231,7 @@ These are the problems from the Markdown files again, with memjoin's answer to e
 | The same fact lives in many places | One memory for all your projects |
 | It can't tell you why it says something | Every record has its date and conversation, and whether you said it or Claude saw it |
 | Changing a line erases the past | The old record stays, marked *ended*, *corrected* or *never true*. Only you can delete one for good |
-| Long sessions forget | Every question is looked up, and Claude gets the card again when the session has been summed up |
+| Long sessions forget | Claude looks you up again as you ask, and gets the card again when the session has been summed up |
 
 **If you have one project and a handful of preferences, stay with the Markdown file.** It's simpler, you can read all of it, and there's nothing to install. memjoin starts to make sense when you have several projects, when you're learning while you work, or when it matters whether a note is still true.
 
@@ -280,15 +293,16 @@ I plan to improve upon this part.
 
 I've used memjoin myself for a few weeks, in my own work and studies. In that time it has given Claude the right facts about me while I worked: what I'm studying, how I like things explained, and what I already know about a subject. It was most useful when it connected something new to a subject I already knew.
 
-I also looked at three things more closely:
+I also looked at four things more closely:
 
 - **Finding the right memory.** I tested it with 46 hard questions for the made-up student, and it passed 35 of them. It misses when you use other words than the ones it has stored.
 - **Turning conversations into memories.** From 24 short test conversations, it stored all 20 things it should, and none of them twice. It also stored 6 things nobody asked for.
-- **More data.** memjoin looked finished until I added nearly 900 pieces of evidence from my own studies. Searching is still fast, but with that much in it, Claude sometimes gets a line that isn't relevant to the conversation.
+- **More data.** memjoin worked well while there was little in it. Then I added nearly 900 pieces of evidence from my own studies. Searching was still fast, but Claude got too many lines that weren't relevant. So now Claude looks things up itself, and in my test that cut them from 196 to 12 ([the numbers](../README.md#choose-how-claude-gets-your-records)).
+- **Clearing up misunderstandings.** I asked about things I had once got wrong. With memjoin's note about it, Claude cleared up the mistake in 16 of 19 answers, without it in 1 of 19. My questions named the subject directly, so this is the best case.
 
 ## A few more things to know
 
-- **Claude rarely looks things up by itself.** It can, through the MCP tools, but when I counted, it did so in only about 14 % of my sessions. What isn't added automatically mostly stays unseen.
+- **It depends on Claude looking.** Before I asked it to, Claude looked something up in only about 14 % of my sessions. Now it mostly does when you ask a question, but less in the middle of a long conversation, and it varies between models. A subject you only hint at can still be missed.
 - **It's only been used on Windows, with Claude Code.** I don't know how well it fits another setup, or another person.
 
 ## Why I'm building this

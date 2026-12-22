@@ -72,6 +72,7 @@ def doctor(
         ("schema", lambda: _schema(conn, home, latest)),
         ("config", lambda: _config(home)),
         ("estimates", lambda: _estimates(home)),
+        ("delivery", lambda: _delivery(home)),
         ("integrity", lambda: _integrity(conn, full)),
         ("foreign keys", lambda: _foreign_keys(conn)),
         ("search index", lambda: _search(conn)),
@@ -114,6 +115,7 @@ def pc_doctor(
         [
             ("config", lambda: _config(home)),
             ("estimates", lambda: _estimates(home)),
+            ("delivery", lambda: _delivery(home)),
             ("outbox", lambda: Check("outbox", *outbox_check(home, clock))),
             ("copy", lambda: Check("copy", *copy_check(home, clock, latest))),
             ("permissions", lambda: _permissions(home, mode_of)),
@@ -361,6 +363,18 @@ def _estimates(home: Path) -> Check:
     if load_config(home / CONFIG_NAME)[0].correct:
         return Check("estimates", True, "corrected")
     return Check("estimates", True, "not corrected (config.toml [estimates] correct = false)")
+
+
+LOOKS_UP = 'Claude looks records up (config.toml [memory] delivery = "push" sends them instead)'
+PUSHED = "records pushed with each prompt"
+
+
+def _delivery(home: Path) -> Check:
+    """How records reach Claude (`core.delivery`). Information only. What the setting says:
+    a session that started before a switch to look-up keeps the push until it restarts. A
+    bad value is the config check's problem; it gives the default."""
+    looks_up = load_config(home / CONFIG_NAME)[0].lookup
+    return Check("delivery", True, LOOKS_UP if looks_up else PUSHED)
 
 
 def _unattended(home: Path) -> Check:

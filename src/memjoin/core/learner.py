@@ -67,7 +67,7 @@ def learner_context(
     memory = Memory(conn, clock, zone)
     lines = KnowledgeLines(memory, Knowledge(conn, clock))
     hits = make_search(conn).search(
-        build_query(topic, languages, short=True),  # asked on purpose, as recall (A5.R3)
+        build_query(topic, languages, short=True, forms=True),  # asked on purpose, as recall
         kinds={"concept", "domain"},
         limit=MAX_LIMIT,
     )

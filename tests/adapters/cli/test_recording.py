@@ -109,6 +109,8 @@ def test_recording_alone_stores_what_the_whole_hook_stores(tmp_path: Path) -> No
     """So the card and the push add nothing but their log, and a server that gets only `Seen`
     ends with the same rows, files and jobs."""
     whole, apart = data_home(tmp_path, "whole"), data_home(tmp_path, "apart")
+    for home in (whole, apart):  # look-up mode's own file isn't recording's
+        (home / "config.toml").write_text('[memory]\ndelivery = "push"\n', encoding="utf-8")
     steps = day(tmp_path)
     spawned: list[list[str]] = []
     jobs: list[list[str]] = []

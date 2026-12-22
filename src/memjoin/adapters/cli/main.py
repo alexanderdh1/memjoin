@@ -123,6 +123,11 @@ exclude = []
 [search]
 # Stopword lists for search, by the languages the user writes in: "en", "da".
 languages = ["en"]
+
+[memory]
+# "lookup": Claude looks records up when a topic comes up. "push": memjoin sends the records
+# that fit with each prompt. A change counts for windows opened after it.
+delivery = "lookup"
 """
 
 # Local git tracks only the Markdown export (design §10 "Backups").
@@ -168,7 +173,7 @@ def main(
     profile.add_argument("--cwd", help="project folder to show the card for (default: here)")
     commands.add_parser("migrate", help="upgrade the database (backup first)")
     commands.add_parser("export", help="write the Markdown export and commit it")
-    consolidating = commands.add_parser("consolidate", help="for the /consolidate skill")
+    consolidating = commands.add_parser("consolidate", help="for the /memjoin:consolidate skill")
     consolidating.add_argument(
         "--auto", action="store_true", help="consolidate unattended through `claude -p`"
     )

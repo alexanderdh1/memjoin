@@ -18,6 +18,7 @@ from memjoin.core.devices import Devices
 from memjoin.core.migrate import migrate, packaged_migrations
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
+PUSH = '[memory]\ndelivery = "push"\n'  # so a test that expects no records can fail
 LATER = FixedClock(NOW + timedelta(days=3))  # when the server gets it
 CWD = "/home/example/code/plot-app"
 USER = "/home/example"
@@ -35,7 +36,7 @@ def data_home(home: Path) -> Path:
         devices = Devices(conn, FixedClock(NOW))
         devices.add(PC, "pc")
         devices.add(LAPTOP, "laptop")
-    (home / "config.toml").write_text('[time]\nzone = "Etc/GMT-1"\n', encoding="utf-8")
+    (home / "config.toml").write_text('[time]\nzone = "Etc/GMT-1"\n' + PUSH, encoding="utf-8")
     return home
 
 

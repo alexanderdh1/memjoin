@@ -32,6 +32,12 @@ from memjoin.core.blanking import blank_text
 PRIVATE = "<private/>"
 _TAG = re.compile(r"<(/?)private>", re.IGNORECASE)
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# The closing tag repeats the opening one's id (older Claude Code versions: a bare tag), so a
+# closing tag inside the pasted text doesn't end it.
+PASTED = re.compile(
+    r"<pasted_content\b([^>]*)>(?:(.*?)</pasted_content\1>|(.*?)(?:</pasted_content>|\Z))",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,17 @@ def redact(text: str) -> str:
     if depth == 0:
         out.append(text[pos:])
     return "".join(out)
+
+
+def redact_part(text: str) -> str:
+    """`redact` for a part cut out of a longer text, which may start inside a span: closing
+    tags with no opener before them hide what comes before them. A part that lies wholly
+    inside a span holds no tag, so nothing tells."""
+    depth = lowest = 0
+    for tag in _TAG.finditer(text):
+        depth += -1 if tag[1] else 1
+        lowest = min(lowest, depth)
+    return redact("<private>" * -lowest + text)
 
 
 # Claude Code's raw API request payloads: nothing in memjoin reads them, and a fork's carry

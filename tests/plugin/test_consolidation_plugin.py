@@ -62,6 +62,7 @@ def test_agent_frontmatter() -> None:
     assert meta["name"] == "consolidator"
     assert meta["tools"] == "Bash"  # the guard sees only Bash|PowerShell; nothing else allowed
     assert meta["model"] == "sonnet"
+    assert meta["effort"] == "high"  # as the unattended run: not the session's own level
     assert not {"hooks", "mcpServers", "permissionMode", "skills"} & set(meta)
     assert "proactively" not in meta["description"].lower()  # never auto-delegated
 

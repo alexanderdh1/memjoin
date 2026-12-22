@@ -303,6 +303,20 @@ def test_invalid_utf8_does_not_abort(tmp_path: Path) -> None:
             '<PASTED_CONTENT id="b">C</pasted_content>',
             "[pasted: 2 chars] and [pasted: 1 chars]",
         ),
+        (  # Claude Code repeats the id in the closing tag
+            'see <pasted_content id="x">ABCDE</pasted_content id="x"> please',
+            "see [pasted: 5 chars] please",
+        ),
+        (
+            '<pasted_content id="a">AB</pasted_content id="a"> and '
+            '<pasted_content id="b">C</pasted_content id="b"> done',
+            "[pasted: 2 chars] and [pasted: 1 chars] done",
+        ),
+        (  # a closing tag inside the paste doesn't end it
+            '<pasted_content id="a">A</pasted_content>B</pasted_content id="b">C'
+            '</pasted_content id="a"> mine',
+            "[pasted: 44 chars] mine",
+        ),
         ('mine <pasted_content id="x">ABC and the rest', "mine [pasted: 16 chars]"),
         ('<pasted_content id="x">AB\r\nC</pasted_content>', "[pasted: 5 chars]"),
         (

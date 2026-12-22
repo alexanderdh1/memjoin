@@ -358,9 +358,9 @@ def test_a_prompt_never_waits(pc: PC, monkeypatch: pytest.MonkeyPatch) -> None:
     sent_after: list[bool] = []
     real = client.show_prompt
 
-    def show(*args: Any) -> str | None:
+    def show(*args: Any, **kwargs: Any) -> str | None:
         sent_after.append(pc.jobs == 1)
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(client, "show_prompt", show)
     assert "walrus" in pc.hook("UserPromptSubmit", 1, prompt="walrus")

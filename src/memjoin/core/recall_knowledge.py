@@ -3,7 +3,9 @@
 Index:
 - A concept hit shows its current head (merges followed), never a retracted head or one in a
   non-current domain: `c12 concept statistics: t-test · can_apply (shown, last 2026-03) ·
-  1 open misconception`, or `· no level`.
+  1 open misconception: "thinks …"`, or `· no level`. The newest one's note shows, cut at
+  `NOTE_CHARS`: from the bare count Claude mostly didn't ask for the details, and its answer
+  left the belief standing (decisions 2026-12-22).
 - A domain hit (current only): `domain statistics: 3 concepts · anova (c13) · …`, its current
   concepts by name, at most `DOMAIN_LIST` then `· +N`. Domains have no display id, so the ref
   is `domain <name>` (refs only feed the injection log).
@@ -32,6 +34,7 @@ from memjoin.core.render import clean
 
 DOMAIN_LIST = 10
 HISTORY = 20
+NOTE_CHARS = 140
 
 
 def index_line(kn: Knowledge, memory: Memory, kind: str, ref_id: int) -> tuple[str, str] | None:
@@ -61,7 +64,12 @@ def index_line(kn: Knowledge, memory: Memory, kind: str, ref_id: int) -> tuple[s
         detail = [*([view.basis] if view.basis else []), *_last(memory, head.last_evidence_at)]
         text += f" · {head.level} ({', '.join(detail)})"
     if view.misconceptions:
-        text += f" · {_count(len(view.misconceptions), 'open misconception')}"
+        held = view.misconceptions
+        newest = clean(held[-1].note)  # in the order they were said
+        if len(newest) > NOTE_CHARS:
+            newest = newest[: NOTE_CHARS - 1] + "…"
+        text += f" · {_count(len(held), 'open misconception')}{', newest' if held[1:] else ''}"
+        text += f': "{newest}"'
     return text, _ref(head)
 
 

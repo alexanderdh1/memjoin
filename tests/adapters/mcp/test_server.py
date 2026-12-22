@@ -14,7 +14,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 from memjoin.adapters.cli.main import main as cli
-from memjoin.adapters.mcp.server import INSTRUCTIONS, build_server
+from memjoin.adapters.mcp.server import INSTRUCTIONS, LOOK_UP, build_server
 from memjoin.core.clock import FixedClock
 from memjoin.core.db import connect
 from memjoin.core.ids import RecordKind
@@ -119,7 +119,7 @@ async def test_tools_and_instructions(client: Client) -> None:
         notes.idempotent_hint,
         notes.open_world_hint,
     ) == (False, False, False, False)
-    assert client.instructions == INSTRUCTIONS
+    assert client.instructions == INSTRUCTIONS + LOOK_UP  # look-up mode, the default
 
 
 def test_instructions_name_only_existing_tools() -> None:

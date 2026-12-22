@@ -15,7 +15,7 @@ from memjoin.core.errors import RecordNotFound
 from memjoin.core.migrate import load_migrations, migrate
 from memjoin.core.sessions import Sessions, StartSource
 from memjoin.core.transcript_reader import read_transcript
-from memjoin.core.transcripts import CopyResult, copy_transcript, redact, redact_line
+from memjoin.core.transcripts import CopyResult, copy_transcript, redact, redact_line, redact_part
 
 SECRET = "my landlord is called Sam"
 P = "<private/>"
@@ -447,3 +447,20 @@ def test_an_old_copy_is_stripped_once(tmp_path: Path) -> None:
         == (msg("hello") + "\r\n" + '{"type": "api-request-blob"}' + "\r\n").encode()
     )
     assert strip_blobs(old) == 0
+
+
+@pytest.mark.parametrize(
+    ("part", "left"),
+    [
+        ("secret</private> open", "<private/> open"),
+        ("deep</PRIVATE> still</private> open", "<private/> open"),
+        ("a</private> b <private>c</private> d", "<private/> b <private/> d"),
+        ("a <private>b</private> c", "a <private/> c"),
+        ("a <private>b", "a <private/>"),
+        ("open", "open"),
+        ("", ""),
+    ],
+)
+def test_a_part_of_a_text_may_start_inside_a_span(part: str, left: str) -> None:
+    """A closing tag with no opener before it hides what comes before it."""
+    assert redact_part(part) == left

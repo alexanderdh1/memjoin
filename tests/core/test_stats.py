@@ -157,6 +157,14 @@ def test_injections(conn: sqlite3.Connection) -> None:
     assert s.sessions == {"idle": 2}  # the old session started outside the window
 
 
+def test_what_late_texts_brought_counts_as_tool(conn: sqlite3.Connection) -> None:
+    sid = session(conn, NOW)
+    inject(conn, sid, NOW, 60, "tool:result")
+    inject(conn, sid, NOW, 90, "tool:document")
+    inject(conn, sid, NOW, 50, "tool:recall")
+    assert stats(conn, CLOCK).by_source == {"tool": 200}
+
+
 def test_rounding_half_up(conn: sqlite3.Connection) -> None:
     a, b = session(conn, NOW), session(conn, NOW)
     inject(conn, a, NOW, 3)

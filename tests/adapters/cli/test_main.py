@@ -150,6 +150,7 @@ def test_the_config_template_names_every_setting(home: Path) -> None:
     text = (home / "config.toml").read_text(encoding="utf-8")
     assert "[search]" in text
     assert 'languages = ["en"]' in text
+    assert 'delivery = "lookup"' in text
     assert load_config(home / "config.toml")[1] == []
     # every setting it names, made live, is a known one (wave 2, A6.13)
     live = text.replace('# zone = "Europe/Berlin"', 'zone = "Europe/Berlin"')

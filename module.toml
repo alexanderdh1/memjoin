@@ -6,7 +6,7 @@
 [identity]
 name = "memjoin"            # also its caller name (D-017)
 kind = "project"
-version = "0.2.0"
+version = "0.3.2"
 purpose = "local memory and user model: facts, knowledge levels, learning profile, measured time"
 
 [requires]
@@ -37,7 +37,7 @@ server = "memjoin serve --device NAME"   # what another PC's memjoin starts over
 events = []                  # none yet; hub may subscribe later (e.g. "check?" facts)
 
 [triggers]
-hooks = ["SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "PreCompact", "SessionEnd", "PreToolUse"]
+hooks = ["SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "PreCompact", "SessionEnd", "PreToolUse", "PostToolUse"]
 # MessageDisplay: not the plugin's. One hook in the user's settings runs `memjoin-display` for the whole
 # system (D-043); it starts it only for a batch holding `task+` or `estimate \"` (display.py MARK, ESTIMATE_MARK).
 commands = ["/memjoin:consolidate", "/memjoin:memory-review", "/memjoin:memory-setup", "/memjoin:build", "/memjoin:learn"]

@@ -39,9 +39,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-_PASTE = re.compile(
-    r"<pasted_content\b[^>]*>(.*?)(?:</pasted_content>|\Z)", re.IGNORECASE | re.DOTALL
-)
+from memjoin.core.transcripts import PASTED
+
 _REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.IGNORECASE | re.DOTALL)
 _MARKER = "memjoin:"  # marker.PREFIX
 # One tag of a slash-command wrapper; real lines put `command-message` first, older ones
@@ -110,7 +109,12 @@ def line_time(path: Path, line: int) -> datetime | None:
         entry = json.loads(parts[line])
     except ValueError, RecursionError:
         return None
-    raw = entry.get("timestamp") if isinstance(entry, dict) else None
+    return entry_time(entry) if isinstance(entry, dict) else None
+
+
+def entry_time(entry: dict[str, object]) -> datetime | None:
+    """A transcript entry's zoned timestamp, or None when it has none a calendar can hold."""
+    raw = entry.get("timestamp")
     if not isinstance(raw, str):
         return None
     try:
@@ -225,7 +229,7 @@ def _user_block(block: dict[str, object]) -> str:
 
 
 def _clean_user_text(text: str) -> str:
-    text = _PASTE.sub(lambda m: f"[pasted: {len(m[1])} chars]", text)
+    text = PASTED.sub(lambda m: f"[pasted: {len(m[2] or m[3] or '')} chars]", text)
     text = _REMINDER.sub("", text).strip()
     command = _command(text)
     return command if command is not None else text

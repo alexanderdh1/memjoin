@@ -9,7 +9,7 @@
             "args": [
               "SessionStart",
               "/memjoin:consolidate",
-              "0.2.0"
+              "0.3.2"
             ]
           }
         ]
@@ -89,6 +89,20 @@
             "command": "memjoin-guard",
             "args": [
               "memjoin:consolidator"
+            ]
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^mcp__(?!plugin_memjoin_memjoin__|memjoin__)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "memjoin-hook",
+            "args": [
+              "PostToolUse"
             ]
           }
         ]

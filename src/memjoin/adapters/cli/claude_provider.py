@@ -6,9 +6,14 @@ is saved as a session. The batch goes on stdin: it can be far longer than a comm
 
 A failure is the batch's fault only if another call could end the same way for the same text:
 a timeout, or no valid answer. A missing command, no login, limits and API errors are not.
+
+The effort is set here (2026-12-21): a model's own default moves between versions (Sonnet 5.5
+`high`, 5.6 `medium`), and without it the level follows the user's settings. Claude Code lets
+the variable `CLAUDE_CODE_EFFORT_LEVEL` win over the flag, so the child gets both.
 """
 
 import json
+import os
 import subprocess
 from collections.abc import Callable
 from importlib.resources import as_file, files
@@ -28,6 +33,11 @@ SCHEMA: dict[str, Any] = {
 }
 TIMEOUT_MINUTES = 20  # inside the 1 h lease
 _BATCH_FAULTS = frozenset({"error_max_structured_output_retries", "error_max_turns"})
+# The API's stop reason for an answer that doesn't match the schema (Claude 5.6 on): no valid
+# answer, under whatever subtype Claude Code reports it.
+_SCHEMA_STOP = "schema_enforcement_failed"
+EFFORT = "high"
+_EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
 _MAX_REASON = 200
 
 
@@ -52,9 +62,8 @@ class ClaudeProvider:
         data = _parse(done.stdout)
         usage = _usage(data) if data is not None else None
         if done.returncode != 0 or (data is not None and data.get("is_error") is True):
-            subtype = data.get("subtype") if data is not None else None
             raise ProviderFailed(
-                _reason(data, done.stderr), batch_fault=subtype in _BATCH_FAULTS, usage=usage
+                _reason(data, done.stderr), batch_fault=_no_valid_answer(data), usage=usage
             )
         if data is None:
             raise ProviderFailed("claude's answer was not JSON", batch_fault=True)
@@ -83,6 +92,8 @@ class ClaudeProvider:
                 session_id,
                 "--model",
                 self.model,
+                "--effort",
+                EFFORT,
                 "--output-format",
                 "json",
                 "--json-schema",
@@ -97,6 +108,7 @@ class ClaudeProvider:
                     capture_output=True,
                     timeout=TIMEOUT_MINUTES * 60,
                     cwd=self._cwd,
+                    env={**os.environ, _EFFORT_VARIABLE: EFFORT},
                 )
             except subprocess.TimeoutExpired:
                 raise ProviderFailed(
@@ -106,6 +118,13 @@ class ClaudeProvider:
                 raise ProviderFailed(
                     f"claude could not start ({type(exc).__name__})", batch_fault=False
                 ) from None
+
+
+def _no_valid_answer(data: dict[str, Any] | None) -> bool:
+    """A failed call that is the batch's fault: Claude answered, and the answer can't be used."""
+    if data is None:
+        return False
+    return data.get("subtype") in _BATCH_FAULTS or data.get("stop_reason") == _SCHEMA_STOP
 
 
 def _parse(stdout: bytes) -> dict[str, Any] | None:

@@ -12,6 +12,9 @@ htmlcov/
 /build/
 *.egg-info/
 
+# The hunter agent's probes: they fail on purpose and are wiped between rounds
+tests/review_probes/
+
 # Personal data never lives in the code repo (real data dir: ~/.personal-memory/).
 # Test databases are built from seed files at test time, never committed.
 .personal-memory/

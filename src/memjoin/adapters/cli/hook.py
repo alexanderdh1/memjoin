@@ -6,12 +6,18 @@ stdlib and `memjoin.core`, so it starts fast. Rules:
 - The time is stamped first and used for every record of this run.
 - Fail open: any error appends one line to `logs/hook-errors.log` (time, event, stage,
   error type; never a message, which could hold user text) and the hook exits 0 with no
-  output. A memory problem must never break a Claude Code session.
+  output, so the next card counts it. A memory problem must never break a Claude Code
+  session. Except: a memory that can't be read (database, schema, migration) would fail every
+  next card too, so a SessionStart says so at once, naming only the error's type.
 - Any hook or job that meets an outdated database migrates it, backing it up first, so a new
   migration in a running session doesn't make every hook refuse until the next SessionStart
   (wave 2, 0.11; owner, 2026-11-12). A newer schema still fails open.
 - Slow work (transcript copies, the orphan sweep) runs in a detached process: SessionEnd has
   a 1.5 s budget.
+- Look-up mode (`[memory] delivery`, `core.delivery`): SessionStart fixes the session's mode,
+  SessionEnd hands it to the session that follows in the window, and a prompt of a session
+  that looks its records up gets none pushed. Each of those steps costs only itself, and a
+  mode that couldn't be fixed is the push.
 """
 
 import contextlib
@@ -40,14 +46,25 @@ from memjoin.adapters.cli.ending import end_session, sweep
 from memjoin.adapters.cli.jobs import Spawn, spawner
 from memjoin.adapters.cli.places import clear, clear_notices, write_sweep_stamp
 from memjoin.adapters.cli.recording import Seen, record, record_shown, see
-from memjoin.adapters.cli.showing import show_card, show_push
+from memjoin.adapters.cli.results import late, wanted
+from memjoin.adapters.cli.showing import Shown, show_card, show_push
 from memjoin.adapters.cli.streams import settle_stdout
+from memjoin.core import delivery
 from memjoin.core.backups import BackupBusyError, backup_lock, rotate
-from memjoin.core.card import NOT_SET_UP_LINE, NOT_SET_UP_NOTICE, missing_commands_notice
+from memjoin.core.card import (
+    MEMORY_DOWN_LINE,
+    MEMORY_DOWN_NOTICE,
+    NOT_SET_UP_LINE,
+    NOT_SET_UP_NOTICE,
+    missing_commands_notice,
+)
 from memjoin.core.clock import FixedClock, format_instant
 from memjoin.core.config import Config, load_config, sends
 from memjoin.core.db import connect
-from memjoin.core.errors import MovedError, StorageError
+from memjoin.core.errors import MigrationError, MovedError, RecordNotFound, StorageError
+from memjoin.core.injections import seen_refs
+from memjoin.core.knowledge import Knowledge
+from memjoin.core.memory import Memory
 from memjoin.core.migrate import migrate
 from memjoin.core.paths import (
     CONFIG_NAME,
@@ -60,6 +77,7 @@ from memjoin.core.paths import (
 )
 from memjoin.core.plugin_version import is_version
 from memjoin.core.plugin_version import record as record_plugin_version
+from memjoin.core.push import named_push
 from memjoin.core.retention import expire_transcripts
 from memjoin.core.sessions import Session, Sessions, StartSource
 from memjoin.core.tasks import Tasks
@@ -108,6 +126,10 @@ def main(
         if not db_path.is_file():
             _first_run(event, stdin, stdout)
             return 0
+        if event == "PostToolUse":  # first: most results are no source, and nothing opens for them
+            stage = "payload"
+            if not wanted(_payload(stdin), config.documents):
+                return 0
         clock = FixedClock(now)
         stage = "db"
         conn = connect(db_path)
@@ -130,6 +152,13 @@ def main(
             return 0
         text = f"memjoin: {exc}. No memory is shown or stored (memjoin doctor)"
         output, jobs = _context("SessionStart", text), []
+    # After MovedError, a StorageError too. On a PC that sends (`_on_client`) it is the outbox
+    # or the copy that can't be read: the warning is just as true there.
+    except (sqlite3.DatabaseError, StorageError) as exc:
+        log_error(home, now, event, stage, exc)
+        if event == "SessionStart":  # no card will ever count it: say it now, then nothing more
+            _memory_down(type(exc).__name__, stdout)
+        return 0
     except Exception as exc:
         log_error(home, now, event, stage, exc)
         return 0
@@ -169,6 +198,8 @@ def _on_client(
     from memjoin.adapters.cli import client
     from memjoin.core.folders import find_checkout
 
+    if event == "PostToolUse":  # the server takes no such event: no records for a result here yet
+        return 0
     if event.startswith("_"):
         if event == client.SEND_JOB[0]:
             client.deliver(home, config, user_home(env))
@@ -183,6 +214,11 @@ def _on_client(
         except Exception as exc:
             log_error(home, now, event, "repo", exc)
     seq = client.store(seen, home, now, repo=repo)  # before all else: the rest only shows
+    # this PC's own setting and files: the MCP server with the sentence runs here
+    if starts:
+        _start_delivery(seen, home, now, config, _window_source(payload))
+    elif event == "SessionEnd":
+        _end_delivery(seen, home, now)
 
     def send() -> bool:
         nonlocal tried
@@ -210,7 +246,10 @@ def _on_client(
             stdout.write(_context(event, text, notice=notice))
             stdout.flush()
         elif event == "UserPromptSubmit":
-            shown = client.show_prompt(payload.get("prompt"), seen, home, FixedClock(now))
+            records = _pushes_records(home, seen.ext_id, config, now)
+            shown = client.show_prompt(
+                payload.get("prompt"), seen, home, FixedClock(now), records=records
+            )
             if shown is not None:
                 stdout.write(_context(event, shown))
                 stdout.flush()
@@ -236,6 +275,15 @@ def _first_run(event: str, stdin: bytes, stdout: IO[str]) -> None:
             stdout.flush()
 
 
+def _memory_down(error: str, stdout: IO[str]) -> None:
+    """The memory can't be read at a start (database, schema or migration): one line for
+    Claude and one for the user, naming only the error's type. A failure means no line."""
+    with contextlib.suppress(Exception):
+        text = MEMORY_DOWN_LINE.format(error=error)
+        stdout.write(_context("SessionStart", text, notice=MEMORY_DOWN_NOTICE.format(error=error)))
+        stdout.flush()
+
+
 def _context(event: str, text: str, *, notice: str | None = None) -> str:
     """A hook's output: `text` for Claude and, when given, `notice` for the user."""
     shown = {} if notice is None else {"systemMessage": notice}
@@ -258,16 +306,23 @@ def _event(
     """Record what the hook saw, then show what Claude gets (plan 0015): (output, jobs).
     `home_dir`: the user's home folder (for a mode switch's too-broad check); `env`: the
     hook's environment (for the off-machine backup's status at SessionStart)."""
+    if event == "PostToolUse":  # shows only: no session bookkeeping, no time
+        return _after_tool(payload, conn, home, clock), []
     seen = see(event, payload, home_dir)
     if event == "SessionStart":
-        return _session_start(seen, conn, home, clock, command, env)
+        return _session_start(seen, conn, home, clock, command, env, _window_source(payload))
+    if event == "SessionEnd":  # first: it needs nothing of what follows, not the database
+        _end_delivery(seen, home, clock.now())
     _bring_current(conn, home, clock)
     config, zone, _ = settings(home)  # config problems are logged once, at SessionStart
     jobs = record(seen, conn, home, clock, zone)  # kept even if the push fails
     if event != "UserPromptSubmit":
         return None, jobs
+    records = _pushes_records(home, seen.ext_id, config, clock.now())
     try:
-        shown = show_push(payload.get("prompt"), seen.ext_id, conn, home, clock, zone, config)
+        shown = show_push(
+            payload.get("prompt"), seen.ext_id, conn, home, clock, zone, config, records=records
+        )
         if shown is None:
             return None, jobs
         record_shown(shown, seen.ext_id, conn, clock)
@@ -277,6 +332,82 @@ def _event(
         log_error(home, clock.now(), "UserPromptSubmit", "push", exc)
         return None, jobs
     return _context("UserPromptSubmit", shown.text), jobs
+
+
+def _after_tool(
+    payload: Mapping[str, Any], conn: sqlite3.Connection, home: Path, clock: FixedClock
+) -> str | None:
+    """After a tool whose result is `wanted`: what the user knows of the concepts it names,
+    which a look-up on the prompt's words misses (look-up trial, bench point 8.1). A session
+    this memory has no row for (started before the plugin, or elsewhere) gets nothing."""
+    config, zone, _ = settings(home)
+    source = late(payload, config.documents)
+    if source is None:
+        return None
+    _bring_current(conn, home, clock)
+    ext_id = str(payload.get("session_id") or "")
+    try:
+        session = Sessions(conn, clock, zone).get(ext_id)
+    except RecordNotFound:
+        return None
+    push = named_push(
+        Memory(conn, clock, zone),
+        Knowledge(conn, clock),
+        source.text,
+        languages=config.languages,
+        seen=seen_refs(conn, session.id),
+        titles=source.titles,
+        over=source.over,
+        most=source.most,
+        notes=source.notes,
+        line_words=source.line_words,
+        often=source.often,
+        cwd=session.cwd or None,  # not the event's: Claude's shell `cd` moves that one
+    )
+    if not push.refs:
+        return None
+    shown = Shown(source.source, push.text, push.tokens, push.refs, push.truncated)
+    record_shown(shown, ext_id, conn, clock)
+    return _context("PostToolUse", push.text)
+
+
+def _window_source(payload: Mapping[str, Any]) -> StartSource:
+    """How the session started, for its way of getting records. A kind this code doesn't know
+    counts as a fork: a new session of unknown origin gets the push unless one was handed over
+    (`Seen.source` says startup for it, so that the card still shows)."""
+    try:
+        return StartSource(str(payload.get("source")))
+    except ValueError:
+        return StartSource.FORK
+
+
+def _start_delivery(
+    seen: Seen, home: Path, now: datetime, config: Config, source: StartSource
+) -> None:
+    """The event's folder, here and at the end, not the session row's: `/clear` ends and
+    starts in one moment, so its two payloads name the same folder."""
+    try:
+        delivery.start(
+            home, seen.ext_id, source=source, cwd=seen.cwd, lookup=config.lookup, now=now
+        )
+    except Exception as exc:
+        log_error(home, now, "SessionStart", "delivery", exc)
+
+
+def _end_delivery(seen: Seen, home: Path, now: datetime) -> None:
+    try:
+        delivery.end(home, seen.ext_id, reason=seen.reason, cwd=seen.cwd, now=now)
+    except Exception as exc:
+        log_error(home, now, "SessionEnd", "delivery", exc)
+
+
+def _pushes_records(home: Path, ext_id: str, config: Config, now: datetime) -> bool:
+    """Whether this prompt gets its records pushed; when that can't be told, it does."""
+    try:
+        return not delivery.looks_up(home, ext_id, lookup=config.lookup)
+    except Exception as exc:
+        log_error(home, now, "UserPromptSubmit", "delivery", exc)
+        return True
 
 
 def _outside(home: Path, clock: FixedClock, env: Mapping[str, str] | None) -> Outside:
@@ -305,6 +436,7 @@ def _session_start(
     clock: FixedClock,
     command: str | None,
     env: Mapping[str, str] | None = None,
+    source: StartSource = StartSource.FORK,
 ) -> tuple[str, list[list[str]]]:
     outside = _outside(home, clock, env)
     config, zone, problems = settings(home)
@@ -312,6 +444,7 @@ def _session_start(
         log_error(home, clock.now(), "SessionStart", "config", ConfigProblem())
     _bring_current(conn, home, clock)
     jobs = record(seen, conn, home, clock, zone)
+    _start_delivery(seen, home, clock.now(), config, source)
     shown = show_card(
         conn,
         clock,
@@ -356,12 +489,18 @@ def _job(
             Tasks(conn, clock, settings(home)[1], home / "transcripts"),
             last_write=last_write,
             copy=lambda ext_id: copy_session(sessions, ext_id, home),
-            swept=lambda session: clear_notices(home, session.id),
+            swept=lambda session: _swept(home, session),
             failed=lambda step, exc: log_error(home, clock.now(), job, step, exc),
         )
         _housekeeping(conn, home, clock, job)
     else:
         raise ValueError("unknown job")
+
+
+def _swept(home: Path, session: Session) -> None:
+    """A session left open has ended: nothing of it waits for a next prompt."""
+    clear_notices(home, session.id)
+    delivery.forget(home, session.ext_id)
 
 
 def _finish_forget(conn: sqlite3.Connection, home: Path, clock: FixedClock, job: str) -> None:
@@ -504,8 +643,13 @@ def _payload(raw: bytes) -> dict[str, Any]:
 
 def _bring_current(conn: sqlite3.Connection, home: Path, clock: FixedClock) -> None:
     """Migrate an outdated database (backup first; a newer one raises `SchemaTooNewError`).
-    Cheap when current: `migrate` reads the version and returns."""
-    migrate(conn, migrations(), backup_dir=home / "backups", clock=clock)
+    Cheap when current: `migrate` reads the version and returns. A backup that can't be
+    written stops every hook in the same way, so it counts as a failed migration here and the
+    next start says so (`_memory_down`)."""
+    try:
+        migrate(conn, migrations(), backup_dir=home / "backups", clock=clock)
+    except OSError as exc:
+        raise MigrationError("no backup before the migration") from exc
 
 
 # The plugin's consolidate command, passed by its SessionStart hook entry (the prefix is the

@@ -1,6 +1,6 @@
 [project]
 name = "memjoin"
-version = "0.2.0"
+version = "0.3.2"
 description = "Local memory layer for a personal AI assistant, served to Claude Code over MCP."
 requires-python = ">=3.14"
 dependencies = [
@@ -37,6 +37,10 @@ wheel-exclude = ["memjoin/evaluation"]  # needs eval/ from a checkout, which run
 line-length = 100
 target-version = "py314"
 src = ["src", "tests"]
+extend-exclude = [
+    "eval/bench",  # rough one-off bench scripts, kept as found (eval/bench/README.md)
+    "tests/review_probes",  # the hunter agent's probes
+]
 
 [tool.ruff.lint]
 select = [
@@ -57,9 +61,16 @@ python_version = "3.14"
 strict = true
 files = ["src", "tests"]
 mypy_path = "src"
+exclude = ["tests/review_probes/"]  # the hunter agent's probes
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# pytest's defaults, plus the hunter agent's probes: they fail on purpose, so only a run that
+# names them collects them
+norecursedirs = [
+    "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}",
+    "review_probes",
+]
 addopts = ["-q", "--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 

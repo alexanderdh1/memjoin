@@ -28,7 +28,7 @@ When a `correct` or `retract` answer ends `· from r7, which also saved f13, e3`
 A sensitive record shows as its id only, like `f12 (sensitive: see export/sensitive.md)`. Never read export/sensitive.md or any other export file: ask the user to look there and answer by id. Don't repeat the user's answer about it back, and keep it to the id in the summary.
 
 ### check?
-Past its expected end. Ask whether it is still true: `confirm`, `end`, `correct` or `retract`. A `confirm` without `until` makes it current with no expected end; with `until` it gets that new expected end.
+Past its expected end. Ask whether it is still true: `confirm`, `end`, `correct` or `retract`. A `confirm` without `at` makes it current with no expected end; with `at` it gets that new expected end.
 
 ### unsure
 Confidence under 0.6, or a learning preference memjoin only observed. Ask whether it is right: `confirm`, `correct` or `retract`.

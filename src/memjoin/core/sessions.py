@@ -537,13 +537,14 @@ _HAND_BACK_STARTS = (
     # a message from another local Claude session (SendMessage between sessions); seen live
     # 2026-12-02 (s136): not recognised, it split the turn and lost its task start line
     "<cross-session-message from=",
+    "[Cross-session idle notice]",  # reaches the hook as a prompt too; seen 2026-12-22
 )
 
 
 def is_hand_back(text: str) -> bool:
     """A prompt Claude Code made from another agent's message, not one the user typed: it
     starts (after blanks) with a hand-back, a task notification, their frame, or a message
-    from another local Claude session."""
+    or idle notice from another local Claude session."""
     return text.lstrip().startswith(_HAND_BACK_STARTS)
 
 

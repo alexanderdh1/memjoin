@@ -36,17 +36,39 @@ Knowledge (slice 4 cycle 11; only with `knowledge`, which `prompt_push` passes):
 - Build mode (one mode per prompt: the project's, else the global one; modes have no domain):
   no misconceptions, gaps, `learn[…]` lines or `learning` fact hits; levels and other facts
   still show.
+
+Named in a text (`named_push`; 2026-12-21, first for text that comes after the look-up and is
+never searched; `core.late` says which texts, and with which limits):
+- Concepts only, and no search: every visible concept is tried by its name and each alias,
+  word for word (`query.ordered_words`: stopwords and numbers are words, a line end or
+  punctuation breaks a phrase, a plural and its singular are one word). A name that tells
+  nothing (`Go`, `to do`) never counts.
+- The longest name wins: a match inside a longer one doesn't count (`unit testing` is not
+  `testing` too). A concept counts once, by whichever of its names.
+- `line_words`: a name of one word counts only in a short line and on its own
+  (`query.lone_places`). `often`: a name in no title counts only when it is said so many times.
+- A text that names more than `over` concepts (`MAX_NAMED`) is a listing and shows nothing,
+  whatever `seen` holds.
+- Order: those named in `titles`, then most mentions, then first in the text, then id. `most`
+  keeps the first so many, before `seen` is taken out, so a text read again brings nothing
+  further down. Lines, `seen` and modes (the project's in its folder) as above.
+- In look-up mode the user's own prompt goes through it too (2026-12-22): Claude looks up the
+  first topic and mostly not one named later in the talk. No `line_words` there: the words are
+  the user's own, so an everyday name counts anywhere. Pasted blocks don't count, a prompt over
+  `MAX_PROMPT` shows nothing, and initials in capitals (`SRP`) are a name (`query.short_form`).
+- An item too long for the small budget all by itself would never show, and its note alone says
+  nothing: it keeps as many rows as fit (the level is the first), and `… +N more` counts it.
 """
 
 import sqlite3
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, tzinfo
 
 from memjoin.core.clock import Clock
 from memjoin.core.injections import seen_refs
 from memjoin.core.knowledge import Concept, Domain, Knowledge
-from memjoin.core.knowledge_lines import KnowledgeLines, Line
+from memjoin.core.knowledge_lines import KnowledgeLines, Line, concept_ref
 from memjoin.core.learning import MODE_KEY, LearningSettings, learning_settings
 from memjoin.core.memory import (
     MIN_CONFIDENCE,
@@ -57,7 +79,15 @@ from memjoin.core.memory import (
     Person,
 )
 from memjoin.core.modes import MODE_REFUSED_LINE
-from memjoin.core.query import Query, build_query
+from memjoin.core.query import (
+    Query,
+    build_query,
+    capitals,
+    lone_places,
+    name_words,
+    ordered_words,
+    short_form,
+)
 from memjoin.core.records import State
 from memjoin.core.render import (
     check_text,
@@ -70,8 +100,10 @@ from memjoin.core.render import (
     upcoming_text,
 )
 from memjoin.core.search import MAX_LIMIT, Hit, Kind, Search, make_search
+from memjoin.core.sessions import is_hand_back
 from memjoin.core.tasks import refused_end_notice, started_notices
 from memjoin.core.tokens import HeuristicTokenCounter, TokenCounter, truncate
+from memjoin.core.transcripts import PASTED
 
 HEADER = "memjoin · relevant"
 MIN_BUDGET = 50
@@ -84,6 +116,15 @@ _COUNTER = HeuristicTokenCounter()  # stateless
 CONFIDENCE_BOOST = 0.005  # RRF scores are about 0.016 to 0.033
 MIN_STRENGTH = 0.5  # of the best visible hit's raw score, per index (eval, 2026-12-02)
 _SHOWN = frozenset({State.CURRENT, State.CHECK, State.UPCOMING})
+# What the user knows of the concepts a late text names (look-up trial, bench point 8.1: a
+# topic that comes from a tool's result, not the prompt, was never looked up).
+NAMED_HEADER = "memjoin · named in this result"
+# Look-up mode, for a topic the user's own prompt names: Claude looks up the first one and
+# mostly not those in the middle of a lesson (decisions 2026-12-22).
+NAMED_IN_PROMPT = "memjoin · named in this prompt"
+MAX_PROMPT = 3_000  # characters without what was pasted; a longer one is no question
+NAMED_BUDGET = 200
+MAX_NAMED = 4  # a tool's result that names more is a listing or a page, not a topic
 
 
 @dataclass(frozen=True)
@@ -121,18 +162,21 @@ def build_push(
     if not hits:
         return EMPTY
     view = _Visible(memory, knowledge)
-    # the deepest project here among all of them, then none when it is sensitive, as the
-    # card and the learner find it: the visible ones alone gave a sensitive project's outer
-    # one (wave 2, A5.11)
-    here = project_here(memory.episodes(states=_SHOWN), cwd, memory.places())
-    if here is not None and view.sensitive(here.id):
-        here = None
+    here = _here(memory, view, cwd)
     ranked = view.ranked(_strong(hits, view), here)
     domains = {r.domain_id if isinstance(r, Concept) else r.id for r in ranked if _knowledge(r)}
     domains |= {r.domain_id for r in ranked if isinstance(r, Fact) and r.domain_id is not None}
     settings = learning_settings(memory, domain_ids=domains, project_id=_id(here))
     items = view.items(ranked, set(seen), settings)
     return _fit(items, budget, counter)
+
+
+def _here(memory: Memory, view: _Visible, cwd: str | None) -> Episode | None:
+    """The project of the folder `cwd`: the deepest among all of them, then none when it is
+    sensitive, as the card and the learner find it: the visible ones alone gave a sensitive
+    project's outer one (wave 2, A5.11)."""
+    here = project_here(memory.episodes(states=_SHOWN), cwd, memory.places())
+    return None if here is None or view.sensitive(here.id) else here
 
 
 class _Visible:
@@ -205,7 +249,12 @@ class _Visible:
         return [record for _, record in found]
 
     def items(
-        self, records: list[Record], used: set[str], settings: LearningSettings
+        self,
+        records: list[Record],
+        used: set[str],
+        settings: LearningSettings,
+        *,
+        notes: bool = True,
     ) -> list[_Item]:
         learn = settings.mode.mode == "learn"
         taught: set[int] = set()  # domains whose learn[…] line was considered
@@ -214,7 +263,7 @@ class _Visible:
             new: list[_Item] = []
             if isinstance(record, Concept | Domain):
                 assert self._lines is not None
-                new = self._lines.items(record, used, learn, newest_note=True)
+                new = self._lines.items(record, used, learn, newest_note=notes)
                 domain = record.domain_id if isinstance(record, Concept) else record.id
                 if learn and domain not in taught:
                     taught.add(domain)
@@ -322,6 +371,7 @@ def prompt_push(
     mode_refused: bool = False,
     untimed: bool = False,
     seen: Collection[str] | None = None,
+    records: bool = True,
 ) -> Push:
     """The flow behind `UserPromptSubmit`: the push for `prompt`, minus what the session's
     context already holds. Reads only: the caller logs it as a `prompt` injection, unless it
@@ -334,7 +384,12 @@ def prompt_push(
 
     On a PC that reads a copy (plan 0015): `seen` is what that PC knows the context holds (None:
     the log's word), and a `session_id` of None is a session the copy doesn't have yet, so it
-    has no tasks there either."""
+    has no tasks there either.
+
+    `records` False (look-up mode, `core.delivery`): no search; only the concepts the prompt
+    names word for word or by their initials (`named_push`), without what was pasted into it,
+    and none for a message of another agent or session (`is_hand_back`).
+    The lines above and the started tasks show as always."""
     if seen is None:
         seen = seen_refs(conn, session_id) if session_id is not None else frozenset()
     # tasks the last reply started; never a sensitive project's (owner, 2026-11-05)
@@ -354,7 +409,7 @@ def prompt_push(
     # and there are none (wave 2, A5.15: a floor at MIN_BUDGET, and the join, went over).
     left = budget - (counter.count(notice) + 1 if notice else 0)
     result = EMPTY
-    if left >= MIN_BUDGET:
+    if records and left >= MIN_BUDGET:
         result = build_push(
             Memory(conn, clock, zone),
             make_search(conn, careful=True),
@@ -365,6 +420,21 @@ def prompt_push(
             counter=counter,
             knowledge=Knowledge(conn, clock),
         )
+    elif not records and left >= MIN_BUDGET and not is_hand_back(prompt):
+        said = PASTED.sub("\n", prompt)
+        if len(said) <= MAX_PROMPT:
+            result = named_push(
+                Memory(conn, clock, zone),
+                Knowledge(conn, clock),
+                said,
+                languages=languages,
+                seen=seen,
+                budget=min(left, NAMED_BUDGET),
+                counter=counter,
+                cwd=cwd,
+                header=NAMED_IN_PROMPT,
+                short_forms=True,
+            )
     if notice:
         body = result.text if result.refs else ""  # a lone `… +N more` isn't worth its tokens
         text = "\n".join(part for part in (notice, body) if part)
@@ -379,6 +449,119 @@ def prompt_push(
     if not result.refs and not end_refused and not mode_refused and not untimed:
         return EMPTY
     return result
+
+
+def named_push(
+    memory: Memory,
+    knowledge: Knowledge,
+    text: str,
+    *,
+    languages: Sequence[str] = ("en",),
+    seen: Collection[str] = (),
+    budget: int = NAMED_BUDGET,
+    counter: TokenCounter = _COUNTER,
+    titles: str = "",
+    over: int | None = MAX_NAMED,
+    most: int | None = None,
+    notes: bool = True,
+    cwd: str | None = None,
+    line_words: int | None = None,
+    often: int | None = None,
+    header: str = NAMED_HEADER,
+    short_forms: bool = False,
+) -> Push:
+    """What the user knows of the concepts `text` names (the module's "Named in a text"), for
+    text that reached Claude after the look-up. `EMPTY` when it names none, more than `over`
+    (None: no such rule), or only ones in `seen`. `titles` ranks and adds nothing; `most`:
+    only the best so many; `notes`: with each concept's newest evidence note; `cwd`: the
+    session's folder, whose project may have a mode of its own; `line_words`: a name of one
+    word counts only in a line of at most so many words; `often`: a name in no title counts
+    only when the text has it so many times; `short_forms`: initials in capitals (`SRP`) name
+    a concept of three or more words, unless they are a concept's own name. Reads only; the
+    caller logs it."""
+    if not MIN_BUDGET <= budget <= MAX_BUDGET:
+        raise ValueError(f"budget must be {MIN_BUDGET} to {MAX_BUDGET} tokens, got {budget}")
+    for name, limit in (
+        ("over", over),
+        ("most", most),
+        ("line_words", line_words),
+        ("often", often),
+    ):
+        if limit is not None and limit < 1:
+            raise ValueError(f"{name} must be 1 or more, got {limit}")
+    spoken = ordered_words(text, languages)
+    if not spoken:
+        return EMPTY
+    concepts = KnowledgeLines(memory, knowledge).concepts()
+    lone = None if line_words is None else lone_places(text, line_words)
+    counts = _named(spoken, concepts, languages, lone)
+    titled = {c.id for c, _ in _named(ordered_words(titles, languages), concepts, languages)}
+    found = [c for c, times in counts if often is None or times >= often or c.id in titled]
+    if short_forms:
+        own = {name.upper() for c in concepts for name in (c.name, *c.aliases)}
+        written = capitals(text) - own
+        found += [
+            c
+            for c in concepts
+            if c not in found
+            and any(short_form(name, languages) in written for name in (c.name, *c.aliases))
+        ]
+    if not found or (over is not None and len(found) > over):
+        return EMPTY
+    found.sort(key=lambda c: c.id not in titled)  # stable: each group keeps its order
+    new = [c for c in found[:most] if concept_ref(c) not in seen]
+    if not new:
+        return EMPTY
+    view = _Visible(memory, knowledge)
+    here = _id(_here(memory, view, cwd))
+    settings = learning_settings(memory, domain_ids={c.domain_id for c in new}, project_id=here)
+    items = view.items(list[Record](new), set(seen), settings, notes=notes)
+    result = _fit(items, budget, counter, header=header, cut=True)
+    return result if result.refs else EMPTY  # a lone `… +N more` isn't worth its tokens
+
+
+def _named(
+    spoken: Sequence[frozenset[str]],
+    concepts: Sequence[Concept],
+    languages: Sequence[str],
+    lone: Collection[int] | None = None,
+) -> list[tuple[Concept, int]]:
+    """The concepts `spoken` names with their mentions, most first, then first in the text,
+    then id. With `lone`, a name of one word counts only at those places.
+    The text is indexed once (form to places) and a name is tried only where its first word
+    stands, so a long text costs no more per concept."""
+    places: dict[str, list[int]] = {}
+    for place, forms in enumerate(spoken):
+        for form in forms:
+            places.setdefault(form, []).append(place)
+    matches: set[tuple[int, int, int]] = set()  # (start, end, concept id)
+    for concept in concepts:
+        for name in (concept.name, *concept.aliases):
+            words = name_words(name, languages)
+            if words is None:
+                continue
+            for start in {place for form in words[0] for place in places.get(form, ())}:
+                if lone is not None and len(words) == 1 and start not in lone:
+                    continue
+                end = start + len(words)
+                if end <= len(spoken) and all(
+                    words[i] & spoken[start + i] for i in range(1, len(words))
+                ):
+                    matches.add((start, end, concept.id))
+    # The longest name wins. By start, the longer first: a span that ends no later than one
+    # before it lies inside that one; the matches of one span all count.
+    counted: dict[int, tuple[int, int]] = {}  # concept id -> (mentions, first place)
+    far, kept = 0, (-1, -1)
+    for start, end, concept_id in sorted(matches, key=lambda m: (m[0], -m[1], m[2])):
+        if (start, end) != kept:
+            if end <= far:
+                continue
+            far, kept = end, (start, end)
+        mentions, first = counted.get(concept_id, (0, start))
+        counted[concept_id] = (mentions + 1, first)
+    by_id = {c.id: c for c in concepts}
+    order = sorted(counted, key=lambda i: (-counted[i][0], counted[i][1], i))
+    return [(by_id[i], counted[i][0]) for i in order]
 
 
 def _strong(hits: list[Hit], view: _Visible) -> list[Hit]:
@@ -419,19 +602,36 @@ def _id(episode: Episode | None) -> int | None:
     return episode.id if episode is not None else None
 
 
-def _fit(items: list[_Item], budget: int, counter: TokenCounter) -> Push:
+def _fit(
+    items: list[_Item],
+    budget: int,
+    counter: TokenCounter,
+    *,
+    header: str = HEADER,
+    cut: bool = False,
+) -> Push:
     """The ranked items that fit with the header and a `… +N more` line for the rest, best
     first; one too big is skipped, not blocking the ones after it (wave 2, A5.9: the longest
-    prefix let one long item hide everything ranked below it, on every prompt)."""
+    prefix let one long item hide everything ranked below it, on every prompt). With `cut`,
+    one too big to ever show gives up rows from its end first."""
     if not items:
         return EMPTY
 
     def render(kept: list[_Item]) -> str:
-        lines = [HEADER, *(item.text for item in kept)]
-        if len(kept) < len(items):
-            lines.append(f"… +{len(items) - len(kept)} more (recall)")
+        lines = [header, *(item.text for item in kept)]
+        if left := len(items) - sum(item.whole for item in kept):
+            lines.append(f"… +{left} more (recall)")
         return "\n".join(lines)
 
+    def showable(item: _Item) -> _Item:
+        rows = item.text.split("\n")
+        while counter.count(render([item])) > budget and len(rows) > 1:
+            rows.pop()
+            item = replace(item, text="\n".join(rows), whole=False)
+        return item
+
+    if cut:
+        items = [showable(item) for item in items]
     if counter.count(render(items)) <= budget:
         kept = items
     else:
@@ -441,4 +641,5 @@ def _fit(items: list[_Item], budget: int, counter: TokenCounter) -> Push:
                 kept.append(item)
     text = render(kept)
     refs = tuple(r for item in kept for r in item.refs)
-    return Push(text, counter.count(text), refs, len(kept) < len(items))
+    left_out = len(kept) < len(items) or not all(item.whole for item in kept)
+    return Push(text, counter.count(text), refs, left_out)

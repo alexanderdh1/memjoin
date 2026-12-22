@@ -180,9 +180,12 @@ def _no_card(contact: Contact, clock: FixedClock, state: str) -> Shown:
     return Shown("card", text, HeuristicTokenCounter().count(text), (), False)
 
 
-def show_prompt(prompt: object, seen: Seen, home: Path, clock: FixedClock) -> str | None:
+def show_prompt(
+    prompt: object, seen: Seen, home: Path, clock: FixedClock, *, records: bool = True
+) -> str | None:
     """The push for this prompt, from the copy there is: it waits for nothing. None: nothing
-    to show, or no copy this code can read, which the card has said."""
+    to show, or no copy this code can read, which the card has said. `records` False: the
+    session looks its records up, only notices show."""
     try:
         found = read_copy(home, len(migrations()))
     except OtherSchema:
@@ -211,6 +214,7 @@ def show_prompt(prompt: object, seen: Seen, home: Path, clock: FixedClock) -> st
             cwd=outbox.folder(seen.ext_id),
             seen=refs,
             notices={name for names in notices.values() for name in names},
+            records=records,
         )
         if shown is None:
             return None

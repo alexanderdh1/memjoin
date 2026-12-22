@@ -11,6 +11,7 @@ from memjoin.core.injections import record_injection, seen_refs
 from memjoin.core.knowledge import Knowledge
 from memjoin.core.memory import Category, Memory, Provenance, Source
 from memjoin.core.recall import HEADER, Recall, recall_details, recall_index
+from memjoin.core.recall_knowledge import NOTE_CHARS
 from memjoin.core.sessions import Sessions, StartSource
 
 NOW = datetime(2026, 11, 2, 12, tzinfo=UTC)
@@ -88,7 +89,7 @@ def test_concept_index_lines(
     assert sorted(body(result)) == sorted(
         [
             f"c{t} concept statistics: t-test · {level} (shown, last 2026-10)"
-            " · 2 open misconceptions",
+            ' · 2 open misconceptions, newest: "thinks two groups need equal sizes"',
             f"c{bare} concept statistics: t-test table · no level",
         ]
     )
@@ -103,8 +104,20 @@ def test_one_open_misconception_and_the_local_month(
     wrong(kn, a, "thinks anova compares variances only")
     level = kn.concept(a).level
     assert body(index(conn, "anova", scope="concepts")) == [
-        f"c{a} concept statistics: anova · {level} (shown, last 2026-11) · 1 open misconception"
+        f"c{a} concept statistics: anova · {level} (shown, last 2026-11)"
+        ' · 1 open misconception: "thinks anova compares variances only"'
     ]
+
+
+def test_a_long_misconception_is_cut_in_the_index(
+    conn: sqlite3.Connection, kn: Knowledge, stats: int
+) -> None:
+    a, b = concept(kn, "anova", stats), concept(kn, "anova table", stats)
+    wrong(kn, a, "x" * NOTE_CHARS)
+    wrong(kn, b, "line\n" + "y" * NOTE_CHARS)
+    lines = sorted(body(index(conn, "anova", scope="concepts")))
+    assert lines[0].endswith(f': "{"x" * NOTE_CHARS}"')
+    assert lines[1].endswith(f': "line {"y" * (NOTE_CHARS - 6)}…"')
 
 
 def test_merged_and_retracted_concepts_in_the_index(

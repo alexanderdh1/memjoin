@@ -70,8 +70,12 @@ def show_push(
     clock: Clock,
     zone: tzinfo | None,
     config: Config,
+    *,
+    records: bool = True,
 ) -> Shown | None:
-    """The per-prompt push, or None when it shows nothing (or `prompt` is no text)."""
+    """The per-prompt push, or None when it shows nothing (or `prompt` is no text).
+    `records` False: the session looks its records up (`core.delivery`), only notices and
+    the concepts the prompt names show."""
     if not isinstance(prompt, str):
         return None
     # The session's own folder, not the event's: Claude's shell `cd` moves that one.
@@ -91,6 +95,7 @@ def show_push(
         end_refused=end_file in notices,
         mode_refused=mode_file in notices,
         untimed=untimed_file in notices,
+        records=records,
     )
     if not push.text:
         return None  # never with a notice: those always show
@@ -108,6 +113,7 @@ def show_push_there(
     cwd: str | None,
     seen: Collection[str],
     notices: Collection[str],
+    records: bool = True,
 ) -> Shown | None:
     """The same on a PC, from a copy. `session`: as the copy has it, None for one too new;
     `cwd`: its folder then. `seen` and `notices`: what the PC's outbox knows."""
@@ -125,6 +131,7 @@ def show_push_there(
         mode_refused=Notice.REFUSED_MODE in notices,
         untimed=Notice.UNTIMED in notices,
         seen=seen,
+        records=records,
     )
     if not push.text:
         return None

@@ -396,3 +396,46 @@ async def test_a_note_answer_is_logged_without_refs(home: Path) -> None:
     open_session(home, "s1")
     assert (await recall(env(home, "s1"), query="zebra"))[1].endswith("no match")
     assert tool_rows(home) == [("tool:recall", [])]
+
+
+# --- records opened by id get a larger budget than a search list (owner, 2026-12-20) ---
+
+
+@pytest.mark.anyio
+async def test_records_opened_by_id_get_a_thousand_tokens(home: Path) -> None:
+    ids = [fact(home, f"walrus {n} " + "word " * 40) for n in range(8)]
+    open_session(home, "s1")
+    count = HeuristicTokenCounter().count
+    error, whole = await recall(env(home, "s1"), ids=ids)
+    assert not error
+    assert 400 < count(whole) <= 1000
+    assert [line.split()[0] for line in whole.splitlines()[1:] if line.startswith("f")] == ids
+    assert "…" not in whole
+    assert (await recall(env(home), ids=ids, max_tokens=None))[1] == whole
+    cut = (await recall(env(home), ids=ids, max_tokens=400))[1]
+    assert count(cut) <= 400
+    assert cut != whole
+    with closing(connect(home / "memory.db")) as conn:
+        logged = conn.execute(
+            "SELECT tokens, truncated FROM injection_log WHERE source = 'tool:recall'"
+        ).fetchall()
+    assert [tuple(row) for row in logged] == [(count(whole), 0)]
+
+
+@pytest.mark.anyio
+async def test_a_search_list_still_gets_four_hundred(home: Path) -> None:
+    for n in range(20):
+        fact(home, f"walrus {n} " + "word " * 40)
+    count = HeuristicTokenCounter().count
+    listed = (await recall(env(home), query="walrus"))[1]
+    assert count(listed) <= 400
+    assert (await recall(env(home), query="walrus", max_tokens=None))[1] == listed
+
+
+@pytest.mark.anyio
+async def test_the_budget_is_optional_in_the_schema(home: Path) -> None:
+    async with Client(build_server(env(home), FixedClock(NOW))) as c:
+        tool = next(t for t in (await c.list_tools()).tools if t.name == "recall")
+    assert "max_tokens" not in tool.input_schema.get("required", [])
+    assert tool.input_schema["properties"]["max_tokens"]["default"] is None
+    assert "default 400; 1000 for `ids`" in " ".join((tool.description or "").split())

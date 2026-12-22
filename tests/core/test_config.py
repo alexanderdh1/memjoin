@@ -299,3 +299,99 @@ def test_an_unknown_key_in_estimates_is_named(tmp_path: Path) -> None:
     assert not config.correct
     assert len(problems) == 1
     assert "estimates.foo" in problems[0]
+
+
+# --- how records reach Claude: the push or its own look-up (decisions, 2026-12-20, item 10) ---
+
+BAD_DELIVERY = 'memory.delivery must be "push" or "lookup"'
+
+
+def test_claude_looks_records_up_by_default(tmp_path: Path) -> None:
+    """Since 0.3.2 (owner, 2026-12-22)."""
+    assert Config().lookup
+    assert load_config(tmp_path / "config.toml") == (Config(), [])  # no file
+    for text in ("", "[memory]\n", "[card]\nmax_tokens = 1500\n"):
+        assert load_config(write(tmp_path, text)) == (Config(), []), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['delivery = "push"\n', '[memory]\ndelivry = "push"\n', '[memroy]\ndelivery = "push"\n'],
+)
+def test_a_misspelled_push_is_the_default_with_a_note(tmp_path: Path, text: str) -> None:
+    config, problems = load_config(write(tmp_path, text))
+    assert config.lookup
+    assert len(problems) == 1
+
+
+@pytest.mark.parametrize(("value", "expected"), [("push", False), ("lookup", True)])
+def test_the_delivery_is_read(tmp_path: Path, value: str, expected: bool) -> None:
+    config, problems = load_config(write(tmp_path, f'[memory]\ndelivery = "{value}"\n'))
+    assert (config.lookup, problems) == (expected, [])
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ('[memory]\ndelivery = "Lookup"\n', BAD_DELIVERY),
+        ('[memory]\ndelivery = "look-up"\n', BAD_DELIVERY),
+        ('[memory]\ndelivery = "lookup "\n', BAD_DELIVERY),
+        ('[memory]\ndelivery = ""\n', BAD_DELIVERY),
+        ("[memory]\ndelivery = true\n", BAD_DELIVERY),
+        ("[memory]\ndelivery = 1\n", BAD_DELIVERY),
+        ('[memory]\ndelivery = ["lookup"]\n', BAD_DELIVERY),
+        ('[memory]\ndelivery = "Push"\n', BAD_DELIVERY),
+        ('memory = "push"\n', "[memory] is not a table"),
+    ],
+)
+def test_a_bad_delivery_gives_the_default_with_a_problem(
+    tmp_path: Path, text: str, problem: str
+) -> None:
+    config, problems = load_config(write(tmp_path, text))
+    assert config.lookup
+    assert problems == [problem]
+
+
+def test_an_unreadable_file_keeps_the_push(tmp_path: Path) -> None:
+    config, problems = load_config(write(tmp_path, '[memory]\ndelivery = "lookup"\nbroken\n'))
+    assert not config.lookup
+    assert problems
+
+
+def test_the_delivery_leaves_the_other_settings_alone(tmp_path: Path) -> None:
+    text = '[memory]\ndelivery = "lookup"\nfoo = 1\n[estimates]\ncorrect = false\n'
+    config, problems = load_config(write(tmp_path, text))
+    assert (config.lookup, config.correct, config.exclude_known) == (True, False, True)
+    assert problems == ["unknown setting memory.foo"]
+
+
+# --- documents Claude reads (plan 0017, 9.7) ---
+
+BAD_DOCUMENTS = 'memory.documents must be "off", "titles" or "text"'
+
+
+def test_documents_are_off_by_default(tmp_path: Path) -> None:
+    assert Config().documents == "off"
+    assert load_config(tmp_path / "config.toml")[0].documents == "off"
+    assert load_config(write(tmp_path, "[memory]\n"))[0].documents == "off"
+
+
+@pytest.mark.parametrize("value", ["off", "titles", "text"])
+def test_the_documents_setting_is_read(tmp_path: Path, value: str) -> None:
+    text = f'[memory]\ndelivery = "lookup"\ndocuments = "{value}"\n'
+    config, problems = load_config(write(tmp_path, text))
+    assert (config.lookup, config.documents, problems) == (True, value, [])
+
+
+@pytest.mark.parametrize("value", ["true", '"Text"', "1", '["text"]', '"text "', '""'])
+def test_a_bad_documents_setting_is_off_with_a_problem(tmp_path: Path, value: str) -> None:
+    text = f'[memory]\ndelivery = "lookup"\ndocuments = {value}\n'
+    config, problems = load_config(write(tmp_path, text))
+    assert (config.lookup, config.documents) == (True, "off")
+    assert problems == [BAD_DOCUMENTS]
+
+
+def test_an_unreadable_file_reads_no_documents(tmp_path: Path) -> None:
+    config, problems = load_config(write(tmp_path, '[memory]\ndocuments = "text"\nbroken\n'))
+    assert config.documents == "off"
+    assert problems

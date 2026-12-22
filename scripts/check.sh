@@ -6,6 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The tests hold many databases open at once, and many Linux shells allow 1,024 open files.
+limit=$(ulimit -Sn)
+if [ "$limit" != unlimited ] && [ "$limit" -lt 16384 ]; then
+  ulimit -Sn 16384 2>/dev/null || true # not allowed here (Git Bash): it stays as it is
+fi
+
 checks=(
   "lock|uv lock --check"
   "format|uv run --locked ruff format --check ."

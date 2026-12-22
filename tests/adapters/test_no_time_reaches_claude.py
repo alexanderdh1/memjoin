@@ -6,7 +6,7 @@ green, or put the text only where Claude can't read it. The one such place is th
 its output goes nowhere else (tests/adapters/cli/test_display.py).
 
 The check knows the numbers of this world and every shape of a duration. User-written titles
-may hold digits, so the known titles are removed first."""
+may hold digits, so the known titles are removed first, and so are uuids, which are random."""
 
 import io
 import re
@@ -20,7 +20,7 @@ import pytest
 from mcp import Client
 
 from memjoin.adapters.cli.main import main as cli
-from memjoin.adapters.mcp.server import INSTRUCTIONS, build_server
+from memjoin.adapters.mcp.server import INSTRUCTIONS, LOOK_UP, build_server
 from memjoin.core.calibration import samples
 from memjoin.core.clock import FixedClock, local_zone
 from memjoin.core.db import connect
@@ -43,6 +43,7 @@ OPEN_TITLE = "Open thing"
 DURATION = re.compile(
     r"\d+(?:[.,]\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?)\b", re.IGNORECASE
 )
+UUID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b")
 
 
 def values() -> set[str]:
@@ -53,6 +54,7 @@ def values() -> set[str]:
 def assert_clean(text: str, *, forbidden: set[str], allowed: tuple[str, ...] = ()) -> None:
     for known in (*TITLES, *allowed):
         text = text.replace(known, " ")
+    text = UUID.sub(" ", text)
     assert DURATION.search(text) is None, text
     for value in forbidden:
         assert re.search(rf"(?<![\w.]){re.escape(value)}(?![\w.]|\.\d)", text) is None, (
@@ -72,6 +74,15 @@ def test_the_check_catches_a_leak(leak: str) -> None:
 
 def test_the_check_lets_a_title_and_a_date_through() -> None:
     assert_clean("past tasks: t2 feature Fix 45 min bug · 2026-11-10", forbidden=values())
+
+
+def test_a_random_uuid_is_no_leak_but_a_number_beside_it_is() -> None:
+    """A task's details show its uuid, and one in 4,096 holds the group `7777`."""
+    uuid = "01a29b34-6969-7777-b222-853bc49ed4b3"
+    assert_clean(f"t3 feature done (uuid {uuid})", forbidden=values())
+    for leak in (f"{uuid} 7777", f"{uuid} 7777 s", "6969-7777-b222"):
+        with pytest.raises(AssertionError):
+            assert_clean(f"t3 feature {leak}", forbidden=values())
 
 
 class World:
@@ -155,7 +166,8 @@ def test_the_card(world: World) -> None:
     world.clean(text, OPEN_ESTIMATE)
 
 
-def test_the_push(world: World) -> None:
+@pytest.mark.parametrize("records", [True, False])  # False: look-up mode, the default
+def test_the_push(world: World, records: bool) -> None:
     with closing(connect(world.home / "memory.db")) as conn:
         push = push_for_prompt(
             conn,
@@ -165,6 +177,7 @@ def test_the_push(world: World) -> None:
             prompt="how long did the ledger import take, and the t-test?",
             cwd=HERE,
             languages=("en",),
+            records=records,
         )
     assert "t-test" in push.text  # not vacuous: the push did find something
     world.clean(push.text, OPEN_ESTIMATE)
@@ -228,7 +241,7 @@ async def test_the_instructions_and_tool_descriptions(world: World) -> None:
     async with Client(build_server(world.env(), CLOCK)) as client:
         tools = (await client.list_tools()).tools
     assert tools
-    world.clean(INSTRUCTIONS, GENERIC_EXAMPLES)
+    world.clean(INSTRUCTIONS + LOOK_UP, GENERIC_EXAMPLES)
     for found in tools:
         world.clean(found.description or "", GENERIC_EXAMPLES)
 

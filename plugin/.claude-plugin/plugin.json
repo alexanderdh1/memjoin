@@ -1,5 +1,5 @@
 {
   "name": "memjoin",
-  "version": "0.2.0",
+  "version": "0.3.2",
   "description": "Long-term memory for Claude Code: logs sessions, injects the user card, serves the memory MCP tools. Needs the memjoin commands on PATH (uv tool install)."
 }

@@ -94,6 +94,7 @@ def test_a_healthy_data_dir(home: Path) -> None:
         "schema",
         "config",
         "estimates",
+        "delivery",
         "integrity",
         "foreign keys",
         "search index",
@@ -731,6 +732,40 @@ def test_the_estimates_check(home: Path, text: str | None, shown: str) -> None:
         (home / "config.toml").write_text(text, encoding="utf-8")
     result = checks(healthy(home), home)
     assert result["estimates"] == Check("estimates", True, shown)
+
+
+# --- how records reach Claude (decisions, 2026-12-20, item 10) ---
+
+PUSHED = "records pushed with each prompt"
+LOOKS_UP = 'Claude looks records up (config.toml [memory] delivery = "push" sends them instead)'
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        (None, LOOKS_UP),
+        ('[memory]\ndelivery = "push"\n', PUSHED),
+        ('[memory]\ndelivery = "lookup"\n', LOOKS_UP),
+        ('[memory]\ndelivery = "yes"\n', LOOKS_UP),  # the config check names the problem
+        ('[memory]\ndelivery = "lookup"\nbroken\n', PUSHED),  # unreadable: the push stays
+    ],
+)
+def test_the_delivery_check(home: Path, text: str | None, shown: str) -> None:
+    if text is not None:
+        (home / "config.toml").write_text(text, encoding="utf-8")
+    result = checks(healthy(home), home)
+    assert result["delivery"] == Check("delivery", True, shown)
+    assert result["config"].ok is (text is None or ("yes" not in text and "broken" not in text))
+
+
+def test_a_pc_without_its_memory_shows_the_delivery_after_the_switch(home: Path) -> None:
+    (home / "config.toml").write_text(
+        '[server]\nhost = "pi"\n[memory]\ndelivery = "lookup"\n', encoding="utf-8"
+    )
+    found = pc_doctor(home, CLOCK, latest=LATEST, code_version="0.1.0", missing_commands=())
+    names = [c.name for c in found]
+    assert names[names.index("estimates") + 1] == "delivery"
+    assert {c.name: c for c in found}["delivery"] == Check("delivery", True, LOOKS_UP)
 
 
 def test_a_pc_without_its_memory_shows_the_switch_after_the_config(home: Path) -> None:

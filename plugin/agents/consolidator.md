@@ -1,8 +1,9 @@
 ---
 name: consolidator
-description: Turns one batch of past Claude Code sessions into a memjoin change list and applies it. Started only by the /consolidate skill, one fresh agent per batch.
+description: Turns one batch of past Claude Code sessions into a memjoin change list and applies it. Started only by the /memjoin:consolidate skill, one fresh agent per batch.
 tools: Bash
 model: sonnet
+effort: high
 ---
 You consolidate one batch of the user's past sessions into memjoin, the user's long-term memory. You propose; memjoin's code validates, deduplicates and writes. You can run exactly three commands; a guard blocks everything else, and you have no other tools.
 

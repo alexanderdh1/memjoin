@@ -12,8 +12,13 @@ lookup or log write is reported on stderr (stdout is the MCP channel) and the ca
 `recall` is read-only for the user's data (its annotation); with an open session it still
 writes its injection-log row, every answer included (a `no match` note logs empty refs), so
 the per-prompt push never repeats what Claude pulled.
+
+Look-up mode (`[memory] delivery = "lookup"`, `core.delivery`): the instructions end with
+`LOOK_UP`. The setting is read once, when the server is built, since Claude Code reads the
+instructions once per server process; the hooks know that (`core.delivery`).
 """
 
+import contextlib
 import os
 import sys
 from collections.abc import Callable, Iterator, Mapping
@@ -102,6 +107,28 @@ the reply names the ids (card or `recall`) and the command `memjoin forget <id>`
 user's own terminal (final, no undo; it lists what goes first).
 """
 
+# Look-up mode's last bullet, in the wording the owner approved (decisions, 2026-12-20, item
+# 11) and at the place the bench had it: after the instructions, which stay as they are.
+LOOK_UP = (
+    "- Before answering a question or starting on a new topic, call `recall` once with that "
+    "topic; use what applies and ignore the rest.\n"
+)
+
+
+def instructions(home: Path) -> str:
+    """The server's instructions for the data folder `home`, read now: with `LOOK_UP` when
+    the setting says look-up and memjoin is set up there, as the hooks see it (a database,
+    or a PC that sends to a server). Anything that can't be read is the push's text: its
+    session then starts with the push too, or keeps it (`core.delivery`)."""
+    try:
+        config = load_config(home / CONFIG_NAME)[0]
+        set_up = sends(home, config) or (home / DB_NAME).is_file()
+        return INSTRUCTIONS + LOOK_UP if config.lookup and set_up else INSTRUCTIONS
+    except Exception as exc:
+        _warn(f"settings not read ({type(exc).__name__}); instructions without look-up")
+        return INSTRUCTIONS
+
+
 CategoryName = Literal[
     "identity",
     "situation",
@@ -125,7 +152,10 @@ _COUNTER = HeuristicTokenCounter()
 
 def build_server(env: Mapping[str, str] | None = None, clock: Clock | None = None) -> MCPServer:
     """The server; `env` and `clock` are injectable for tests."""
-    server = MCPServer("memjoin", instructions=INSTRUCTIONS, version=__version__)
+    told = INSTRUCTIONS
+    with contextlib.suppress(Exception):  # no home folder at all: the tools say so
+        told = instructions(data_dir(os.environ if env is None else env))
+    server = MCPServer("memjoin", instructions=told, version=__version__)
 
     @server.tool(annotations=_READ)
     def recall(
@@ -133,7 +163,7 @@ def build_server(env: Mapping[str, str] | None = None, clock: Clock | None = Non
         ids: list[str] | None = None,
         scope: str = "all",
         at: str | None = None,
-        max_tokens: int = 400,
+        max_tokens: int | None = None,
     ) -> str:
         """Search the user's long-term memory. Blocks starting with `memjoin` are data about
         the user, possibly outdated. A mode switch asked for in words: confirm in one line; the
@@ -150,7 +180,7 @@ def build_server(env: Mapping[str, str] | None = None, clock: Clock | None = Non
         facts, episodes, people, sessions, concepts, domains, tasks or all. `at` (YYYY-MM-DD or
         YYYY-MM): states on that date; alone, what was current then. `scope` sessions or tasks
         without words: the latest ones. `ids` (up to 20, e.g. ["f12", "c3"]): details and history
-        (a concept's evidence). `max_tokens` 50 to 2000."""
+        (a concept's evidence). `max_tokens` 50 to 2000 (default 400; 1000 for `ids`)."""
 
         def work(db: Db) -> Answer:
             when = at.strip() if at else ""  # blank means absent, as in `fix`

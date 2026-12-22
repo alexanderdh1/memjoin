@@ -1,6 +1,7 @@
 """The `claude -p` provider: the safety flags, and what each kind of answer means."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -87,6 +88,7 @@ def test_the_run_is_cut_off_from_hooks_tools_and_session_files() -> None:
     assert json.loads(value_of(argv, "--settings")) == {"disableAllHooks": True}
     assert value_of(argv, "--session-id") == SID
     assert value_of(argv, "--model") == "sonnet"
+    assert value_of(argv, "--effort") == "high"  # set here: a model's own default moves
     assert value_of(argv, "--output-format") == "json"
     assert json.loads(value_of(argv, "--json-schema")) == SCHEMA
     assert run.prompt_existed
@@ -167,6 +169,57 @@ def test_a_batch_that_gets_no_valid_answer_is_its_fault(subtype: str) -> None:
     caught = failure(Runner(answer(is_error=True, subtype=subtype, structured_output=None)))
     assert caught.batch_fault is True
     assert caught.usage == Usage(2, 1302, 7, 75, 0.0003, "claude-sonnet-test")
+
+
+SCHEMA_STOP = "schema_enforcement_failed"  # the API's stop reason for an answer off the schema
+
+
+@pytest.mark.parametrize("subtype", ["error_during_execution", "error_new_thing"])
+def test_an_answer_off_the_schema_is_the_batchs_fault(subtype: str) -> None:
+    fields = answer(is_error=True, subtype=subtype, stop_reason=SCHEMA_STOP, structured_output=None)
+    caught = failure(Runner(fields))
+    assert caught.batch_fault is True
+    assert caught.usage == Usage(2, 1302, 7, 75, 0.0003, "claude-sonnet-test")
+
+
+def test_an_answer_off_the_schema_from_a_failing_process_is_the_batchs_fault() -> None:
+    fields = answer(stop_reason=SCHEMA_STOP, structured_output=None)
+    del fields["is_error"]
+    assert failure(Runner(fields, code=1)).batch_fault is True
+
+
+@pytest.mark.parametrize("stop", ["end_turn", "tool_use", 7, None, [SCHEMA_STOP]])
+def test_another_stop_reason_leaves_an_unknown_failure_as_it_was(stop: object) -> None:
+    fields = answer(is_error=True, subtype="error_new_thing", stop_reason=stop)
+    assert failure(Runner(fields)).batch_fault is False
+
+
+def test_an_unknown_failure_without_a_stop_reason_is_not_the_batchs_fault() -> None:
+    assert failure(Runner(answer(is_error=True, subtype="error_new_thing"))).batch_fault is False
+
+
+def test_off_the_schema_without_an_error_gives_no_change_list() -> None:
+    fields = answer(stop_reason=SCHEMA_STOP)
+    del fields["structured_output"]
+    caught = failure(Runner(fields))
+    assert caught.batch_fault is True
+    assert caught.message == "claude gave no change list"
+
+
+def test_a_list_is_used_whatever_the_stop_reason() -> None:
+    proposal = provider(Runner(answer(stop_reason=SCHEMA_STOP))).propose("batch", SID)
+    assert json.loads(proposal.change_list) == LIST
+
+
+def test_an_effort_variable_from_outside_does_not_decide(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_EFFORT_LEVEL", "low")  # it would win over the flag
+    monkeypatch.setenv("SOME_LOGIN_VARIABLE", "kept")
+    run = Runner(answer())
+    provider(run).propose("batch", SID)
+    env = run.kwargs["env"]
+    assert env["CLAUDE_CODE_EFFORT_LEVEL"] == "high"
+    assert env["SOME_LOGIN_VARIABLE"] == "kept"
+    assert env["PATH"] == os.environ["PATH"]
 
 
 def test_a_timeout_says_so_and_is_the_batchs_fault() -> None:

@@ -7,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from made_up_days import CWD, NOW, at, data_home
+from made_up_days import CWD, NOW, PUSH, at, data_home
 from made_up_days import lines as lines_of
 from made_up_server import Server
 from memjoin.adapters.cli import client, hook
@@ -35,7 +35,7 @@ class PC:
     def __init__(self, tmp_path: Path, server: Server) -> None:
         self.home, self.server, self.tmp_path = tmp_path / "pc", server, tmp_path
         self.home.mkdir(mode=0o700)  # as `memjoin init --server` makes it
-        (self.home / "config.toml").write_text(SERVER, encoding="utf-8")
+        (self.home / "config.toml").write_text(SERVER + PUSH, encoding="utf-8")
         self.online, self.jobs = True, 0  # `jobs`: how often a sender was started
 
     def spawn(self, job: list[str]) -> None:

@@ -8,7 +8,8 @@
   then with `learn` its open misconceptions and prerequisite gaps. A domain is one item with up to
   `DOMAIN_CONCEPTS` of its concepts (newest evidence, then level, then id) plus, with `learn`,
   every other concept of it with an open misconception. A concept in `used` is not expanded
-  again, so its ref always means level, misconceptions and gaps together.
+  again, so its ref always means level, misconceptions and gaps together (but for a late text's
+  item too long for its budget, which `push.named_push` cuts).
 - `learn[domain]: …`: the domain's learning exceptions (`depth detailed (f40; global short)`)
   and notes not in `used`.
 """
@@ -29,8 +30,9 @@ DOMAIN_CONCEPTS = 6  # a domain hit's concepts (design chunk 7)
 
 @dataclass(frozen=True)
 class Line:
-    text: str  # may hold several lines: an item is kept or cut whole
+    text: str  # may hold several rows, the one that matters most first
     refs: tuple[str, ...]
+    whole: bool = True  # False: rows were cut from the end (`push._fit`)
 
 
 class KnowledgeLines:
@@ -48,6 +50,12 @@ class KnowledgeLines:
         head = self._knowledge.head(hit.ref_id)
         visible = head.record_status is RecordStatus.CURRENT and head.level is not None
         return head if visible and head.domain_id in self.domains else None
+
+    def concepts(self) -> list[Concept]:
+        """Every visible concept: the current ones with a level, of the current domains (what
+        `record` lets through), by domain name, then id."""
+        kn = self._knowledge
+        return [c for d in self.domains for c in kn.domain_concepts(d) if c.level is not None]
 
     def items(
         self, record: Concept | Domain, used: set[str], learn: bool, *, newest_note: bool = False
